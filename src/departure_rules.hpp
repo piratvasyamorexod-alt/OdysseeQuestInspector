@@ -338,12 +338,28 @@ static Step AdarmosDeparture(OQIAdarmos::QuestId id, const Facts& facts, Status 
     }
 }
 
+static Step KhorusDeparture(OQIKhorus::QuestId id, const Facts& facts, Status status) {
+    using namespace OQIDeparture;
+    if (status == Status::Done) return Step::Done;
+    if (status == Status::Missed) return Step::Missed;
+    if (id == OQIKhorus::Fleet) {
+        const auto told = Told("KH_5004_VLK_HARALD_ORKFLOTTE");
+        return Checkpoint(told ? std::optional<bool>{*told == 1} : std::nullopt, true);
+    }
+    if (id == OQIKhorus::Goblins) {
+        return Checkpoint(IsValue("PIRATENFLOSS_KHORUS_ENTDECKT", 1), true);
+    }
+    return Whole(status, true, HasUntakenQuest(facts));
+}
+
 static Step DepartureStep(std::size_t index, const Facts& facts, Status status) {
     switch (SelectedLocation()) {
     case Location::Kondehra: return KondehraDeparture(static_cast<QuestId>(index), facts, status);
     case Location::Tamora: return TamoraDeparture(static_cast<OQITamora::QuestId>(index), facts, status);
     case Location::Albatros: return AlbatrosDeparture(static_cast<OQIAlbatros::QuestId>(index), facts, status);
     case Location::Adarmos: return AdarmosDeparture(static_cast<OQIAdarmos::QuestId>(index), facts, status);
+    case Location::Khorus: return KhorusDeparture(static_cast<OQIKhorus::QuestId>(index), facts, status);
+    case Location::KhorusReturn: return OQIDeparture::Whole(status, true, HasUntakenQuest(facts));
     }
     return Step::Unknown;
 }

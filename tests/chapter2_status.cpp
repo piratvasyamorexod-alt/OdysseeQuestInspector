@@ -1,6 +1,7 @@
 #include "../src/adarmos.hpp"
 #include "../src/albatros.hpp"
 #include "../src/departure.hpp"
+#include "../src/khorus.hpp"
 #include "../src/tamora.hpp"
 
 #include <algorithm>
@@ -42,6 +43,7 @@ static std::optional<int> Told(const char* name) { return Read(dialogs, name); }
 static bool OnAlbatros() { return Value("CURRENTLEVEL") == 16 || Value("CURRENTLEVEL") == 29; }
 static bool OnTamora() { return Value("CURRENTLEVEL") == 14; }
 static bool OnAdarmos() { return Value("ADARMOS_ZEN") == 7 && Value("CURRENTLEVEL") == 7; }
+static bool OnKhorus() { return Value("KHORUS_ZEN") && Value("CURRENTLEVEL") == Value("KHORUS_ZEN"); }
 static int UnpackedAmount(const char* name) {
     return Read(quantities, name).value_or(static_cast<int>(items.count(name)));
 }
@@ -53,6 +55,9 @@ static bool FindLivingNpc(const char* name) { return actors.count(name) != 0; }
 static std::optional<int> NpcFirstAiVar(const char* name) { return Read(npcAiVars, name); }
 static std::optional<int> NpcNearWaypoint(const char* name, const char*, float) { return Read(nearbyNpcs, name); }
 static Start StartRule(QuestId) { return Start::Unknown; }
+static Start KhorusDialogOffer(const char* name) {
+    return Told(name) == 0 && FindLivingNpc(name) ? Start::Yes : Start::Unknown;
+}
 
 static Start Require(std::initializer_list<std::pair<std::optional<int>, int>> checks) {
     bool missing = false;
@@ -71,8 +76,9 @@ static Start WithNpc(Start ready, const char* name) {
 #include "../src/tamora_rules.hpp"
 #include "../src/albatros_rules.hpp"
 #include "../src/adarmos_rules.hpp"
+#include "../src/khorus_rules.hpp"
 
-enum class Location { Albatros, Kondehra, Tamora, Adarmos };
+enum class Location { Albatros, Kondehra, Tamora, Adarmos, Khorus, KhorusReturn };
 static Location chosenLocation = Location::Kondehra;
 static Location SelectedLocation() { return chosenLocation; }
 #include "../src/departure_rules.hpp"
@@ -233,6 +239,59 @@ static void TestAdarmos() {
     Check(DepartureStep(A::LostSon, {1}, Status::Running) == Step::Done);
 }
 
+static void TestKhorus() {
+    using namespace OQIDeparture;
+    namespace K = OQIKhorus;
+    Check(K::quests.size() == 15 && K::returnQuests.size() == 1);
+    std::set<std::string_view> topics, missions;
+    for (const auto& quest : K::quests) {
+        Check(topics.insert(quest.topic).second);
+        Check(missions.insert(quest.flag).second);
+    }
+
+    flags = {{"KAPITEL", 2}, {"KHORUS_ZEN", 42}, {"CURRENTLEVEL", 29}};
+    dialogs.clear();
+    actors.clear();
+    const auto inspect = [](K::QuestId id, Facts facts) { return InspectKhorus(id, facts).status; };
+    Check(inspect(K::WargSkins, {0}) == Status::Later);
+    flags["CURRENTLEVEL"] = 42;
+    Check(inspect(K::Orcs, {0}) == Status::Available);
+    Check(inspect(K::WargSkins, {0}) == Status::Unknown);
+    dialogs["NONE_2240_HENRY_AUFTRAG"] = 0;
+    actors.insert("NONE_2240_HENRY_AUFTRAG");
+    Check(inspect(K::WargSkins, {0}) == Status::Available);
+    Check(inspect(K::WargSkins, {1, Journal::Running}) == Status::Running);
+    Check(inspect(K::WargSkins, {2, Journal::Success}) == Status::Done);
+    Check(inspect(K::WargSkins, {3, Journal::Failure}) == Status::Missed);
+    Check(inspect(K::WargSkins, {2, Journal::Failure}) == Status::Unknown);
+    Check(inspect(K::Ferell, {std::nullopt, Journal::Success}) == Status::Done);
+
+    chosenLocation = Location::Khorus;
+    Check(DepartureStep(K::Provisions, {1, Journal::Running}, Status::Running) == Step::Open);
+    Check(DepartureStep(K::HolyBook, {0}, Status::Unknown) == Step::Open);
+    Check(DepartureStep(K::HolyBook, {}, Status::Unknown) == Step::Unknown);
+    Check(DepartureStep(K::Fleet, {1}, Status::Running) == Step::Unknown);
+    Check(DepartureStep(K::Goblins, {1}, Status::Running) == Step::Unknown);
+    dialogs["KH_5004_VLK_HARALD_ORKFLOTTE"] = 0;
+    flags["PIRATENFLOSS_KHORUS_ENTDECKT"] = 0;
+    Check(DepartureStep(K::Fleet, {1}, Status::Running) == Step::Open);
+    Check(DepartureStep(K::Goblins, {1}, Status::Running) == Step::Open);
+    dialogs["KH_5004_VLK_HARALD_ORKFLOTTE"] = 1;
+    flags["PIRATENFLOSS_KHORUS_ENTDECKT"] = 1;
+    Check(DepartureStep(K::Fleet, {1}, Status::Running) == Step::Done);
+    Check(DepartureStep(K::Goblins, {1}, Status::Running) == Step::Done);
+    Check(inspect(K::Fleet, {1, Journal::Running}) == Status::Running);
+    Check(inspect(K::Goblins, {1, Journal::Running}) == Status::Running);
+
+    Facts fourthChapter{0};
+    Check(InspectKhorusReturn(fourthChapter).status == Status::Later);
+    flags["KAPITEL"] = 4;
+    fourthChapter = {1, Journal::Running};
+    chosenLocation = Location::KhorusReturn;
+    Check(InspectKhorusReturn(fourthChapter).status == Status::Running);
+    Check(DepartureStep(0, fourthChapter, Status::Running) == Step::Open);
+}
+
 static void TestDeparture() {
     using namespace OQIDeparture;
     namespace A = OQIAlbatros;
@@ -352,6 +411,8 @@ static void TestWalkthroughCoverage() {
     check(OQIAlbatros::quests);
     check(OQITamora::quests);
     check(OQIAdarmos::quests);
+    check(OQIKhorus::quests);
+    check(OQIKhorus::returnQuests);
 
     const std::wstring_view chronicles = OQITamora::quests[OQITamora::Chronicles].walkthrough;
     for (const auto* volume : {L"Том I.", L"Том II.", L"Том III.", L"Том IV.", L"Том V."}) {
@@ -365,6 +426,7 @@ int main() {
     TestTamora();
     TestAlbatros();
     TestAdarmos();
+    TestKhorus();
     TestDeparture();
     TestWalkthroughCoverage();
 }

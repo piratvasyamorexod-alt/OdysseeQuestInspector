@@ -22,6 +22,7 @@ struct Quest {
     const wchar_t* walkthrough;
     bool continuesBeyondIsland;
     const wchar_t* caution = nullptr;
+    const wchar_t* fallbackTitle = nullptr;
 };
 
 inline constexpr std::array<Quest, QuestCount> quests{{

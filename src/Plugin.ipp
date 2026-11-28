@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdint>
+#include <cstring>
 #include <initializer_list>
 #include <iterator>
 #include <span>
@@ -16,6 +17,7 @@
 #include "albatros.hpp"
 #include "departure.hpp"
 #include "journal_mouse_win32.hpp"
+#include "khorus.hpp"
 #include "kondehra.hpp"
 #include "quest_manifest.hpp"
 #include "tamora.hpp"
@@ -37,8 +39,11 @@ static int questFilter = 0;
 static int rawFilter = 0;
 static int page = 0;
 static int selected = 0;
-enum class Location : std::size_t { Albatros, Kondehra, Tamora, Adarmos };
-static constexpr Location chapterTwo[] = {Location::Kondehra, Location::Albatros, Location::Tamora, Location::Adarmos};
+enum class Location : std::size_t { Albatros, Kondehra, Tamora, Adarmos, Khorus, KhorusReturn };
+static constexpr Location chapterTwo[] = {
+    Location::Kondehra, Location::Albatros, Location::Tamora, Location::Adarmos, Location::Khorus
+};
+static constexpr Location chapterFour[] = {Location::KhorusReturn};
 static std::optional<Location> location;
 static std::optional<std::size_t> revealedQuest;
 static std::chrono::steady_clock::time_point nextRefresh;
@@ -65,6 +70,8 @@ static constexpr Catalog catalogs[] = {
     {L"Кондера", quests.data(), quests.size()},
     {L"Тамора", OQITamora::quests.data(), OQITamora::quests.size()},
     {L"Адармос", OQIAdarmos::quests.data(), OQIAdarmos::quests.size()},
+    {L"Хорус", OQIKhorus::quests.data(), OQIKhorus::quests.size()},
+    {L"Хорус", OQIKhorus::returnQuests.data(), OQIKhorus::returnQuests.size()},
 };
 
 static Location SelectedLocation() {
@@ -73,6 +80,7 @@ static Location SelectedLocation() {
 
 static std::span<const Location> ChapterLocations(int chapter) {
     if (chapter == 2) return chapterTwo;
+    if (chapter == 4) return chapterFour;
     return {};
 }
 
@@ -170,23 +178,35 @@ static Journal ReadJournal(const std::string& title) {
     return state;
 }
 
-static std::optional<int> Told(const char* name) {
+static oCInfo* FindInfo(const char* name) {
     const int index = parser->GetIndex(name);
     auto* manager = ogame->GetInfoManager();
-    if (index < 0 || !manager) return std::nullopt;
-    auto* info = manager->GetInformation(index);
+    return index >= 0 && manager ? manager->GetInformation(index) : nullptr;
+}
+
+static std::optional<int> Told(const char* name) {
+    const auto* info = FindInfo(name);
     if (!info) return std::nullopt;
     return info->told != 0;
 }
 
-static oCNpc* FindLivingNpc(const char* name) {
-    const int index = parser->GetIndex(name);
+static oCNpc* FindLivingNpc(int index) {
     if (index < 0) return nullptr;
     for (auto* node = ogame->GetGameWorld()->voblist_npcs; node; node = node->GetNextInList()) {
         auto* npc = node->GetData();
         if (npc && npc->GetInstance() == index && !npc->IsDead()) return npc;
     }
     return nullptr;
+}
+
+static oCNpc* FindLivingNpc(const char* name) {
+    return FindLivingNpc(parser->GetIndex(name));
+}
+
+static Start KhorusDialogOffer(const char* name) {
+    auto* info = FindInfo(name);
+    // Checking a dialogue's script condition could execute game code.
+    return info && !info->told && FindLivingNpc(info->GetNpcID()) ? Start::Yes : Start::Unknown;
 }
 
 static std::optional<int> NpcFirstAiVar(const char* instance) {
@@ -218,6 +238,18 @@ static bool OnAdarmos() {
     return adarmos && Value("CURRENTLEVEL") == adarmos;
 }
 
+static bool OnKhorus() {
+    const auto khorus = Value("KHORUS_ZEN");
+    if (khorus && Value("CURRENTLEVEL") == khorus) return true;
+
+    std::string name = ogame->GetGameWorld()->GetWorldFilename().ToChar();
+    const auto directory = name.find_last_of("/\\");
+    if (directory != std::string::npos) name.erase(0, directory + 1);
+    const auto extension = name.find_last_of('.');
+    if (extension != std::string::npos) name.erase(extension);
+    return _stricmp(name.c_str(), "KHORUS") == 0 || _stricmp(name.c_str(), "KHORUSWORLD") == 0;
+}
+
 static bool OnAlbatros() {
     const auto level = Value("CURRENTLEVEL");
     if (!level) return false;
@@ -229,6 +261,7 @@ static std::optional<Location> CurrentLocation() {
     if (OnKondehra()) return Location::Kondehra;
     if (OnTamora()) return Location::Tamora;
     if (OnAdarmos()) return Location::Adarmos;
+    if (OnKhorus()) return Value("KAPITEL") == 4 ? Location::KhorusReturn : Location::Khorus;
     if (OnAlbatros()) return Location::Albatros;
     return std::nullopt;
 }
@@ -377,7 +410,10 @@ static bool ClosedRule(QuestId quest, std::optional<int> flag) {
 #include "tamora_rules.hpp"
 #include "albatros_rules.hpp"
 #include "adarmos_rules.hpp"
+#include "khorus_rules.hpp"
 #include "departure_rules.hpp"
+
+static std::string Russian(std::wstring_view value);
 
 static void RefreshQuests() {
     nextRefresh = std::chrono::steady_clock::now() + std::chrono::seconds(1);
@@ -393,6 +429,7 @@ static void RefreshQuests() {
         const auto& quest = catalog.entries[i];
         auto& item = questItems[i];
         item.title = TopicTitle(quest.topic);
+        if (item.title.empty() && quest.fallbackTitle) item.title = Russian(quest.fallbackTitle);
         Facts facts;
         facts.flag = Value(quest.flag);
         facts.journal = ReadJournal(item.title);
@@ -408,6 +445,10 @@ static void RefreshQuests() {
             item.result = Evaluate(facts);
         } else if (selectedLocation == Location::Adarmos) {
             item.result = InspectAdarmos(static_cast<OQIAdarmos::QuestId>(i), facts);
+        } else if (selectedLocation == Location::Khorus) {
+            item.result = InspectKhorus(static_cast<OQIKhorus::QuestId>(i), facts);
+        } else if (selectedLocation == Location::KhorusReturn) {
+            item.result = InspectKhorusReturn(facts);
         } else {
             const auto id = static_cast<QuestId>(i);
             facts.windowClosed = ClosedRule(id, facts.flag);
@@ -453,7 +494,7 @@ struct JournalRect {
     }
 };
 
-static constexpr char version[] = "1.2.1";
+static constexpr char version[] = "1.3.0";
 static constexpr unsigned long lineInk = 0xFF655740;
 static constexpr unsigned long bronzeInk = 0xFFDDB67D;
 
