@@ -33,7 +33,7 @@ foreach ($texture in @("OQI_JOURNAL-C.TEX", "OQI_SCROLL-C.TEX", "OQI_CURSOR-C.TE
 $cmake = Join-Path $template "CMakeLists.txt"
 $body = [IO.File]::ReadAllText($cmake)
 $body = $body.Replace("project(UnionPlugin", "project(OdysseeQuestInspector")
-$body = $body.Replace('VERSION ${PROJECT_VERSION}', 'VERSION 1.3.2.0')
+$body = $body.Replace('VERSION ${PROJECT_VERSION}', 'VERSION 1.3.3.0')
 if ($body -notmatch "project\(OdysseeQuestInspector") { throw "Upstream CMake file changed" }
 $body += "`r`ntarget_sources(OdysseeQuestInspector PRIVATE src/journal_cursor.rc)`r`n"
 [IO.File]::WriteAllText($cmake, $body)
@@ -43,5 +43,21 @@ cmake --build $build --config Release --parallel 2
 Check "C++ or VDF build failed"
 $vdf = Join-Path $build "vdf/OdysseeQuestInspector.vdf"
 if (!(Test-Path $vdf)) { throw "VDF not found at $vdf" }
+# Clear the comment field, preserving the archive signature, catalog, and payload.
+$archive = [IO.File]::Open($vdf, [IO.FileMode]::Open, [IO.FileAccess]::ReadWrite)
+try {
+  $archive.Position = 256
+  $signature = New-Object byte[] 16
+  if ($archive.Read($signature, 0, $signature.Length) -ne $signature.Length -or
+      [Text.Encoding]::ASCII.GetString($signature) -ne "PSVDSC_V2.00`n`r`n`r") {
+    throw "Unexpected Gothic II VDF signature in $vdf"
+  }
+  $emptyComment = [byte[]] (@(0x1A) * 256)
+  $archive.Position = 0
+  $archive.Write($emptyComment, 0, $emptyComment.Length)
+} finally {
+  $archive.Dispose()
+}
+
 Copy-Item $vdf (Join-Path $release "OdysseeQuestInspector.vdf") -Force
 Write-Host "Build succeeded, VDF in release/"

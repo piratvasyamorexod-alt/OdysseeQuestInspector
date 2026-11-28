@@ -509,7 +509,7 @@ struct JournalRect {
     }
 };
 
-static constexpr char version[] = "1.3.2";
+static constexpr char version[] = "1.3.3";
 static constexpr unsigned long lineInk = 0xFF655740;
 static constexpr unsigned long bronzeInk = 0xFFDDB67D;
 
