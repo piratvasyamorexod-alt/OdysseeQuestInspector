@@ -151,6 +151,7 @@ int main() {
     Check(!mouse.Take().down, "Release the button after focus returns");
 
     mouse.Stop();
+    Check(!mouse.IsListening(), "Join the mouse listener on close");
     pointer.Leave();
     const auto beforeRestore = cursorMessages;
     SendMessageW(game, WM_SETCURSOR, reinterpret_cast<WPARAM>(game), MAKELPARAM(HTCLIENT, WM_MOUSEMOVE));
@@ -158,5 +159,16 @@ int main() {
     RECT restored{};
     Check(GetClipCursor(&restored) && EqualRect(&restored, &original), "Restore the prior cursor clip");
     DestroyWindow(other);
+    Check(mouse.Start(game), "Restart the mouse listener after closing the journal");
+    const auto beforeRestartedMotion = mouse.Count();
+    SendMouse(MOUSEEVENTF_MOVE, 1, 1);
+    WaitForPackets(mouse, beforeRestartedMotion + 1);
+    mouse.Stop();
+    Check(!mouse.IsListening(), "Stop the restarted listener while the window is still active");
+
+    Check(mouse.Start(game), "Start a listener for the window shutdown case");
     DestroyWindow(game);
+    mouse.Stop();
+    mouse.Stop();
+    Check(!mouse.IsListening(), "Stop again after the game window is gone");
 }

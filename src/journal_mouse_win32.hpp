@@ -44,7 +44,7 @@ private:
     HWND window = nullptr;
     HHOOK windowHook = nullptr;
     std::thread listener;
-    DWORD listenerId = 0;
+    HANDLE stopEvent = nullptr;
     mutable std::mutex inputMutex;
     bool lostFocus = false;
     bool lowLevelClick = false;
@@ -114,12 +114,13 @@ private:
         // Create the thread's queue before Start returns. The game thread can now
         // pace its frames without delaying Windows' low-level mouse callback.
         PeekMessageW(&message, nullptr, WM_USER, WM_USER, PM_NOREMOVE);
-        listenerId = GetCurrentThreadId();
         activeListener = this;
         const auto hook = SetWindowsHookExW(WH_MOUSE_LL, Observe, module, 0);
         ready.set_value(hook != nullptr);
         if (!hook) return;
-        while (GetMessageW(&message, nullptr, 0, 0) > 0) {
+        while (MsgWaitForMultipleObjectsEx(1, &stopEvent, INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE) == WAIT_OBJECT_0 + 1) {
+            if (!PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) continue;
+            if (message.message == WM_QUIT) break;
             DispatchMessageW(&message);
         }
         UnhookWindowsHookEx(hook);
@@ -146,13 +147,16 @@ public:
         window = game;
         std::promise<bool> ready;
         auto installed = ready.get_future();
+        stopEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+        if (!stopEvent) return false;
         try {
             listener = std::thread(&MouseEvents::Listen, this, std::move(ready), module);
         } catch (const std::system_error&) {
+            CloseHandle(std::exchange(stopEvent, nullptr));
             return false;
         }
         if (!installed.get()) {
-            listener.join();
+            Stop();
             return false;
         }
         activeWindow = this;
@@ -166,7 +170,7 @@ public:
         if (activeWindow == this) activeWindow = nullptr;
         if (windowHook) UnhookWindowsHookEx(std::exchange(windowHook, nullptr));
         if (listener.joinable()) {
-            PostThreadMessageW(listenerId, WM_QUIT, 0, 0);
+            SetEvent(stopEvent);
             // A later hook in the chain may belong to this thread.
             const HANDLE worker = listener.native_handle();
             while (MsgWaitForMultipleObjects(1, &worker, FALSE, INFINITE, QS_SENDMESSAGE) == WAIT_OBJECT_0 + 1) {
@@ -175,6 +179,7 @@ public:
             }
             listener.join();
         }
+        if (stopEvent) CloseHandle(std::exchange(stopEvent, nullptr));
         Discard();
     }
 

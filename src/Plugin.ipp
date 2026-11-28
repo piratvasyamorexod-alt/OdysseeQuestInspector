@@ -27,6 +27,8 @@ namespace OQI {
 using namespace OQIKondehra;
 
 static bool loading = false;
+static bool inMainMenu = false;
+static bool shuttingDown = false;
 static bool updatedFromInput = false;
 static bool apostropheWasDown = false;
 static bool verifiedBuild = false;
@@ -507,7 +509,7 @@ struct JournalRect {
     }
 };
 
-static constexpr char version[] = "1.3.1";
+static constexpr char version[] = "1.3.2";
 static constexpr unsigned long lineInk = 0xFF655740;
 static constexpr unsigned long bronzeInk = 0xFFDDB67D;
 
@@ -541,6 +543,8 @@ static bool WindowsKey(int key) {
     return (GetAsyncKeyState(key) & 0x8000) != 0;
 }
 
+enum class CloseMode { ResumeGame, Shutdown };
+
 class JournalView : public zCView {
     oCGame& game;
     OQIMouse::MouseEvents mouseEvents;
@@ -561,11 +565,11 @@ class JournalView : public zCView {
         reinterpret_cast<int(__cdecl*)()>(0x004D3D30)();
     }
 
-    void RestoreEngineMouse() {
+    void RestoreEngineMouse(bool reacquire) {
         systemPointer.Leave();
-        if (std::exchange(restoreEngineMouse, false) && !zinput->GetDeviceEnabled(zINPUT_MOUSE)) {
+        if (std::exchange(restoreEngineMouse, false) && zinput && !zinput->GetDeviceEnabled(zINPUT_MOUSE)) {
             zinput->SetDeviceEnabled(zINPUT_MOUSE, TRUE);
-            ApplyMouseAcquisition();
+            if (reacquire) ApplyMouseAcquisition();
         }
     }
 
@@ -639,12 +643,13 @@ public:
 
     explicit JournalView(oCGame& game) : JournalView(game, JournalBounds()) {}
 
-    ~JournalView() override {
+    void Close(CloseMode mode) {
         SetEnableHandleEvent(FALSE);
         if (owner) owner->RemoveItem(this);
         mouseEvents.Stop();
-        RestoreEngineMouse();
-        if (game.IsOnPause()) game.Unpause();
+        const bool resumeGame = mode == CloseMode::ResumeGame;
+        RestoreEngineMouse(resumeGame && OQIMouse::HasFocus(hWndApp));
+        if (resumeGame && game.IsOnPause()) game.Unpause();
     }
 
     JournalMouse ReadMouse(const JournalInput& events) {
@@ -654,7 +659,7 @@ public:
         const auto window = OQIMouse::WindowRoot(hWndApp);
         const bool focused = OQIMouse::HasFocus(window);
         if (mouseEvents.TakeFocusLoss() || !focused) {
-            if (std::exchange(mouseHadFocus, false)) RestoreEngineMouse();
+            if (std::exchange(mouseHadFocus, false)) RestoreEngineMouse(focused);
             mouseDown = false;
             mouseEvents.Discard();
             listGrabOffset.reset();
@@ -808,9 +813,17 @@ static void HideHint() {
     if (journal) journal->hintGrabOffset.reset();
 }
 
-static void CloseJournal() {
+static void CloseJournal(CloseMode mode = CloseMode::ResumeGame) {
     HideHint();
-    delete std::exchange(journal, nullptr);
+    if (auto* closing = std::exchange(journal, nullptr)) {
+        closing->Close(mode);
+        delete closing;
+    }
+}
+
+static void BeginShutdown() {
+    shuttingDown = true;
+    CloseJournal(CloseMode::Shutdown);
 }
 
 struct JournalLayout {
@@ -1303,7 +1316,8 @@ static bool JournalTogglePressed() {
 }
 
 static void Loop() {
-    if (loading || !zinput || !player || !screen || !parser || !ogame || !ogame->GetGameWorld()) return;
+    if (loading || inMainMenu || shuttingDown || (gameMan && gameMan->exitGame)) return;
+    if (!zinput || !player || !screen || !parser || !ogame || !ogame->GetGameWorld()) return;
 
     const bool shift = ShiftDown();
     const bool filterPressed = filterKey.Pressed() && shift;
@@ -1423,10 +1437,10 @@ static void Loop() {
 class LoadScope {
     bool wasLoading = loading;
 public:
-    LoadScope() {
+    explicit LoadScope(CloseMode mode = CloseMode::ResumeGame) {
         loading = true;
         updatedFromInput = false;
-        CloseJournal();
+        CloseJournal(mode);
         verifiedBuild = false;
         beforeDeparture = false;
         diagnostics = false;
@@ -1495,8 +1509,31 @@ auto OQI_DoneHook = Union::CreateHook(
     SIGNATURE_OF(&oCGame::Done), &OQI_Done, Union::HookType::Hook_Detours);
 
 void __fastcall OQI_Done(oCGame* self, void* vtable) {
-    OQI::LoadScope load;
+    OQI::LoadScope load(OQI::CloseMode::Shutdown);
     OQI_DoneHook(self, vtable);
+}
+
+void __fastcall OQI_MainMenu(CGameManager*, void*, int);
+auto OQI_MainMenuHook = Union::CreateHook(
+    SIGNATURE_OF(&CGameManager::Menu), &OQI_MainMenu, Union::HookType::Hook_Detours);
+
+void __fastcall OQI_MainMenu(CGameManager* manager, void* vtable, int mode) {
+    const bool previous = std::exchange(OQI::inMainMenu, true);
+    // The engine can start dismantling the session from inside Menu.
+    if (manager->exitGame) OQI::BeginShutdown();
+    else OQI::CloseJournal();
+    OQI_MainMenuHook(manager, vtable, mode);
+    if (manager->exitGame) OQI::BeginShutdown();
+    OQI::inMainMenu = previous;
+}
+
+void __fastcall OQI_ManagerDone(CGameManager*, void*);
+auto OQI_ManagerDoneHook = Union::CreateHook(
+    SIGNATURE_OF(&CGameManager::Done), &OQI_ManagerDone, Union::HookType::Hook_Detours);
+
+void __fastcall OQI_ManagerDone(CGameManager* manager, void* vtable) {
+    OQI::BeginShutdown();
+    OQI_ManagerDoneHook(manager, vtable);
 }
 
 }  // namespace GOTHIC_NAMESPACE
