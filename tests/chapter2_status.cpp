@@ -43,7 +43,6 @@ static std::optional<int> Told(const char* name) { return Read(dialogs, name); }
 static bool OnAlbatros() { return Value("CURRENTLEVEL") == 16 || Value("CURRENTLEVEL") == 29; }
 static bool OnTamora() { return Value("CURRENTLEVEL") == 14; }
 static bool OnAdarmos() { return Value("ADARMOS_ZEN") == 7 && Value("CURRENTLEVEL") == 7; }
-static bool OnKhorus() { return Value("KHORUS_ZEN") && Value("CURRENTLEVEL") == Value("KHORUS_ZEN"); }
 static int UnpackedAmount(const char* name) {
     return Read(quantities, name).value_or(static_cast<int>(items.count(name)));
 }
@@ -249,12 +248,22 @@ static void TestKhorus() {
         Check(missions.insert(quest.flag).second);
     }
 
-    flags = {{"KAPITEL", 2}, {"KHORUS_ZEN", 42}, {"CURRENTLEVEL", 29}};
+    Check(K::MatchesWorldName("KhorusWorld"));
+    Check(K::MatchesWorldName("KhorusIsland.ZEN"));
+    Check(K::MatchesWorldName("WORLDS\\Khorus\\KhorusIsland.sav"));
+    Check(K::MatchesWorldName("WORLDS/HORUS.ZEN"));
+    Check(!K::MatchesWorldName("WORLDS/Khorinis.ZEN"));
+    Check(!K::MatchesWorldName("Khorus/SEAWORLD2.ZEN"));
+    Check(!K::MatchesWorldName(""));
+
+    // Simulate an island match from the loaded world with the script's level still pointing at the ship.
+    flags = {{"KAPITEL", 2}, {"CURRENTLEVEL", 29}};
     dialogs.clear();
     actors.clear();
-    const auto inspect = [](K::QuestId id, Facts facts) { return InspectKhorus(id, facts).status; };
+    bool onIsland = false;
+    const auto inspect = [&onIsland](K::QuestId id, Facts facts) { return InspectKhorus(id, facts, onIsland).status; };
     Check(inspect(K::WargSkins, {0}) == Status::Later);
-    flags["CURRENTLEVEL"] = 42;
+    onIsland = K::MatchesWorldName("KhorusIsland.ZEN");
     Check(inspect(K::Orcs, {0}) == Status::Available);
     Check(inspect(K::WargSkins, {0}) == Status::Unknown);
     dialogs["NONE_2240_HENRY_AUFTRAG"] = 0;
@@ -282,6 +291,17 @@ static void TestKhorus() {
     Check(DepartureStep(K::Goblins, {1}, Status::Running) == Step::Done);
     Check(inspect(K::Fleet, {1, Journal::Running}) == Status::Running);
     Check(inspect(K::Goblins, {1, Journal::Running}) == Status::Running);
+
+    Progress island;
+    for (int i = 0; i < 12; ++i) island.Add(Step::Open);
+    island.Add(Step::Unknown);
+    island.Add(Step::Unknown);
+    auto newArrival = island;
+    newArrival.Add(Step::Open);
+    Check(newArrival.Percent(true) == 0 && newArrival.Total(true) == 15);
+    island.Add(Step::Done);
+    Check(island.Percent(true) == 6 && island.Total(true) == 15);
+    Check(island.Percent() == 7 && island.Total() == 13);
 
     Facts fourthChapter{0};
     Check(InspectKhorusReturn(fourthChapter).status == Status::Later);

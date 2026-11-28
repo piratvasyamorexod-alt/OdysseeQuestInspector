@@ -41,11 +41,14 @@ struct Progress {
         }
     }
 
-    int Total() const { return completed + remaining; }
+    int Total(bool fullCatalog = false) const {
+        return completed + remaining + (fullCatalog ? missed + deferred + unknown : 0);
+    }
 
-    std::optional<int> Percent() const {
-        if (!Total()) return std::nullopt;
-        return 100 * completed / Total();
+    std::optional<int> Percent(bool fullCatalog = false) const {
+        const int total = Total(fullCatalog);
+        if (!total) return std::nullopt;
+        return 100 * completed / total;
     }
 };
 

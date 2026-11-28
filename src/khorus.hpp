@@ -2,7 +2,24 @@
 
 #include "kondehra.hpp"
 
+#include <string_view>
+
 namespace OQIKhorus {
+
+inline bool MatchesWorldName(std::string_view name) {
+    const auto directory = name.find_last_of("/\\");
+    if (directory != std::string_view::npos) name.remove_prefix(directory + 1);
+    const auto hasPrefix = [name](std::string_view prefix) {
+        if (name.size() < prefix.size()) return false;
+        for (std::size_t i = 0; i < prefix.size(); ++i) {
+            char ch = name[i];
+            if (ch >= 'a' && ch <= 'z') ch = static_cast<char>(ch - 'a' + 'A');
+            if (ch != prefix[i]) return false;
+        }
+        return true;
+    };
+    return hasPrefix("KHORUS") || hasPrefix("HORUS");
+}
 
 enum QuestId : std::size_t {
     Provisions, Orcs, Vikas, Liberation, Patrols, Lighthouse, StoneCircle,

@@ -1,12 +1,12 @@
 #pragma once
 
-static Start KhorusStartRule(OQIKhorus::QuestId id) {
+static Start KhorusStartRule(OQIKhorus::QuestId id, bool onIsland) {
     namespace K = OQIKhorus;
     const auto chapter = Value("KAPITEL");
     if (!chapter) return Start::Unknown;
     if (*chapter < 2) return Start::Later;
     if (*chapter != 2 || id == K::Fleet || id == K::Goblins) return Start::Unknown;
-    if (!OnKhorus()) return Value("CURRENTLEVEL") ? Start::Later : Start::Unknown;
+    if (!onIsland) return Value("CURRENTLEVEL") ? Start::Later : Start::Unknown;
 
     switch (id) {
     case K::Provisions: return KhorusDialogOffer("DIA_DANDOLO_KH_HALLO");
@@ -26,9 +26,9 @@ static Start KhorusStartRule(OQIKhorus::QuestId id) {
     }
 }
 
-static Result InspectKhorus(OQIKhorus::QuestId id, Facts& facts) {
+static Result InspectKhorus(OQIKhorus::QuestId id, Facts& facts, bool onIsland) {
     facts.windowClosed = facts.journal == Journal::Failure || facts.journal == Journal::Obsolete;
-    if (facts.flag == 0) facts.start = KhorusStartRule(id);
+    if (facts.flag == 0) facts.start = KhorusStartRule(id, onIsland);
     return Evaluate(facts);
 }
 

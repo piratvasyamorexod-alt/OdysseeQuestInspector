@@ -4,7 +4,6 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdint>
-#include <cstring>
 #include <initializer_list>
 #include <iterator>
 #include <span>
@@ -238,17 +237,28 @@ static bool OnAdarmos() {
     return adarmos && Value("CURRENTLEVEL") == adarmos;
 }
 
-static bool OnKhorus() {
-    const auto khorus = Value("KHORUS_ZEN");
-    if (khorus && Value("CURRENTLEVEL") == khorus) return true;
+static bool LoadedWorldIsKhorus() {
+    auto* world = ogame->GetGameWorld();
+    if (OQIKhorus::MatchesWorldName(world->GetWorldName().ToChar())
+        || OQIKhorus::MatchesWorldName(world->GetWorldFilename().ToChar())) return true;
 
-    std::string name = ogame->GetGameWorld()->GetWorldFilename().ToChar();
-    const auto directory = name.find_last_of("/\\");
-    if (directory != std::string::npos) name.erase(0, directory + 1);
-    const auto extension = name.find_last_of('.');
-    if (extension != std::string::npos) name.erase(extension);
-    return _stricmp(name.c_str(), "KHORUS") == 0 || _stricmp(name.c_str(), "KHORUSWORLD") == 0;
+    // These two stationary quest givers identify the island even when the level name is different.
+    const auto npcId = [](const char* dialogue) {
+        auto* info = FindInfo(dialogue);
+        return info ? info->GetNpcID() : -1;
+    };
+    const int tom = npcId("KH_5003_NONE_TOM_ORKKUNDSCHAFTER");
+    const int martis = npcId("KH_5002_VLK_MARTIS_KOHLENMINESUCHE");
+    if (tom < 0 && martis < 0) return false;
+    for (auto* node = world->voblist_npcs; node; node = node->GetNextInList()) {
+        auto* npc = node->GetData();
+        if (!npc) continue;
+        const int id = npc->GetInstance();
+        if (id >= 0 && (id == tom || id == martis)) return true;
+    }
+    return false;
 }
+
 
 static bool OnAlbatros() {
     const auto level = Value("CURRENTLEVEL");
@@ -258,10 +268,13 @@ static bool OnAlbatros() {
 }
 
 static std::optional<Location> CurrentLocation() {
+    const auto khorus = Value("KHORUS_ZEN");
+    if (LoadedWorldIsKhorus() || (khorus && Value("CURRENTLEVEL") == khorus)) {
+        return Value("KAPITEL") == 4 ? Location::KhorusReturn : Location::Khorus;
+    }
     if (OnKondehra()) return Location::Kondehra;
     if (OnTamora()) return Location::Tamora;
     if (OnAdarmos()) return Location::Adarmos;
-    if (OnKhorus()) return Value("KAPITEL") == 4 ? Location::KhorusReturn : Location::Khorus;
     if (OnAlbatros()) return Location::Albatros;
     return std::nullopt;
 }
@@ -446,7 +459,7 @@ static void RefreshQuests() {
         } else if (selectedLocation == Location::Adarmos) {
             item.result = InspectAdarmos(static_cast<OQIAdarmos::QuestId>(i), facts);
         } else if (selectedLocation == Location::Khorus) {
-            item.result = InspectKhorus(static_cast<OQIKhorus::QuestId>(i), facts);
+            item.result = InspectKhorus(static_cast<OQIKhorus::QuestId>(i), facts, currentVisit);
         } else if (selectedLocation == Location::KhorusReturn) {
             item.result = InspectKhorusReturn(facts);
         } else {
@@ -494,7 +507,7 @@ struct JournalRect {
     }
 };
 
-static constexpr char version[] = "1.3.0";
+static constexpr char version[] = "1.3.1";
 static constexpr unsigned long lineInk = 0xFF655740;
 static constexpr unsigned long bronzeInk = 0xFFDDB67D;
 
@@ -982,12 +995,14 @@ static void PaintLocationTabs(const JournalRect& row, std::span<const Location> 
 }
 
 static void PaintProgress(const JournalLayout& ui) {
+    const auto active = SelectedLocation();
+    const bool fullCatalog = active == Location::Khorus || active == Location::KhorusReturn;
     std::string line;
     if (!currentVisit) {
-        line = Russian(L"Прогресс визита доступен в текущей локации второй главы.");
-    } else if (const auto percent = progress.Percent()) {
+        line = Russian(L"Прогресс визита доступен на вкладке текущей локации.");
+    } else if (const auto percent = progress.Percent(fullCatalog)) {
         line = Russian(L"До отплытия ") + std::to_string(*percent) + "% ("
-            + std::to_string(progress.completed) + "/" + std::to_string(progress.Total()) + ")"
+            + std::to_string(progress.completed) + "/" + std::to_string(progress.Total(fullCatalog)) + ")"
             + Russian(L"  ·  Осталось ") + std::to_string(progress.remaining);
     } else {
         line = Russian(L"Нет подтверждённых дел для расчёта прогресса.");
