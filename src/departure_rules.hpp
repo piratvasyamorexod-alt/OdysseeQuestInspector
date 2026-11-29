@@ -363,6 +363,8 @@ static Step DepartureStep(std::size_t index, const Facts& facts, Status status) 
     case Location::Adarmos: return AdarmosDeparture(static_cast<OQIAdarmos::QuestId>(index), facts, status);
     case Location::Khorus: return KhorusDeparture(static_cast<OQIKhorus::QuestId>(index), facts, status);
     case Location::KhorusReturn: return OQIDeparture::Whole(status, true, HasUntakenQuest(facts));
+    case Location::AlbatrosThree:
+    case Location::Khorinis: return Step::Unknown;
     }
     return Step::Unknown;
 }

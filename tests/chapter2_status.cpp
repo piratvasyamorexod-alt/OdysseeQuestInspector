@@ -1,5 +1,6 @@
 #include "../src/adarmos.hpp"
 #include "../src/albatros.hpp"
+#include "../src/chapter_three.hpp"
 #include "../src/departure.hpp"
 #include "../src/khorus.hpp"
 #include "../src/tamora.hpp"
@@ -77,7 +78,7 @@ static Start WithNpc(Start ready, const char* name) {
 #include "../src/albatros_rules.hpp"
 #include "../src/adarmos_rules.hpp"
 
-enum class Location { Albatros, Kondehra, Tamora, Adarmos, Khorus, KhorusReturn };
+enum class Location { Albatros, Kondehra, Tamora, Adarmos, Khorus, KhorusReturn, AlbatrosThree, Khorinis };
 static Location chosenLocation = Location::Kondehra;
 static Location SelectedLocation() { return chosenLocation; }
 #include "../src/departure_rules.hpp"
@@ -426,6 +427,67 @@ static void TestDeparture() {
     Check(DepartureStep(A::Lookout, {2}, Status::Done) == Step::Done);
 }
 
+static void TestChapterThree() {
+    namespace C = OQIChapterThree;
+    using OQIDeparture::Step;
+
+    Check(C::LoadedWorld("NEWWORLD\\NEWWORLD.ZEN") == C::World::Khorinis);
+    Check(C::LoadedWorld("worlds/khorinis.zen") == C::World::Khorinis);
+    Check(C::LoadedWorld("Seaworld2") == C::World::Ship);
+    Check(C::LoadedWorld("SEAWORLDFIGHT\\SEAWORLDFIGHT.ZEN") == C::World::Ship);
+    Check(C::LoadedWorld("KHORUS.ZEN") == C::World::Unknown);
+    Check(C::LoadedWorld("ADDONWORLD.ZEN") == C::World::Unknown);
+    Check(C::LoadedWorld("NEWWORLD/OTHER.ZEN") == C::World::Unknown);
+    Check(C::LoadedWorld("NEWWORLD.SAV") == C::World::Unknown);
+    Check(C::LoadedWorld("") == C::World::Unknown);
+
+    Check(C::InspectShip(C::Prisoner, {2}, true, true).status == Status::Done);
+    Check(C::InspectShip(C::Letter, {0}, true, true).status == Status::Available);
+    Check(C::InspectShip(C::Letter, {0}, true, false).status == Status::Later);
+    Check(C::InspectShip(C::Letter, {1}, false, false).status == Status::Running);
+    Check(C::InspectShip(C::Letter, {2}, false, false).status == Status::Done);
+    Check(C::ShipStep(C::Letter, Status::Running) == Step::Open);
+    Check(C::ShipStep(C::Ore, Status::Running) == Step::Deferred);
+    Check(C::ShipStep(C::BaldwinMessage, Status::Running) == Step::Open);
+
+    Check(C::chapterTwoShipQuests.size() == OQIAlbatros::quests.size() + 2);
+    Check(std::string_view(C::chapterTwoShipQuests[OQIAlbatros::quests.size()].flag) == C::prisoner.flag);
+    Check(std::string_view(C::chapterTwoShipQuests.back().flag) == C::letter.flag);
+
+    const auto khorinisQuest = [](std::string_view flag) -> const Quest& {
+        const auto& entries = C::khorinisQuests;
+        const auto it = std::find_if(entries.begin(), entries.end(), [flag](const Quest& quest) {
+            return quest.flag && flag == quest.flag;
+        });
+        Check(it != entries.end());
+        return *it;
+    };
+    const auto& miners = khorinisQuest("MIS_BUDDLERTAMORA");
+    Check(C::KhorinisStep(miners, {1}, Status::Running) == Step::Open);
+    Check(C::KhorinisStep(miners, {1}, Status::Running, true) == Step::Done);
+    Check(C::KhorinisStep(C::baldwinMessage, {1}, Status::Running) == Step::Done);
+    Check(C::KhorinisStep(khorinisQuest("MIS_SUCHEXARDAS"), {1}, Status::Running) == Step::Deferred);
+    Check(C::Inspect({0, Journal::Absent}).status == Status::Unknown);
+    Check(C::Inspect({std::nullopt, Journal::Success}).status == Status::Done);
+    Check(C::Inspect({1, Journal::Failure}).status == Status::Missed);
+    Check(C::Inspect({2, Journal::Failure}).status == Status::Unknown);
+    Check(C::Inspect({std::nullopt, Journal::Absent}).status == Status::Unknown);
+
+    std::set<std::string_view> symbols;
+    std::set<std::wstring_view> titles;
+    OQIDeparture::Progress visit;
+    for (const auto& quest : C::khorinisQuests) {
+        Check(quest.walkthrough && *quest.walkthrough);
+        Check(quest.fallbackTitle && *quest.fallbackTitle);
+        Check(titles.emplace(quest.fallbackTitle).second);
+        if (quest.flag) Check(symbols.emplace(quest.flag).second);
+        const Facts facts{quest.flag ? std::optional<int>{0} : std::nullopt, Journal::Absent};
+        visit.Add(C::KhorinisStep(quest, facts, C::Inspect(facts).status));
+    }
+    Check(visit.Total(true) == static_cast<int>(C::khorinisQuests.size()));
+    Check(visit.Percent(true) == 0);
+}
+
 static void TestWalkthroughCoverage() {
     const auto check = [](const auto& entries) {
         for (const auto& quest : entries) {
@@ -458,4 +520,5 @@ int main() {
     TestKhorus();
     TestDeparture();
     TestWalkthroughCoverage();
+    TestChapterThree();
 }
