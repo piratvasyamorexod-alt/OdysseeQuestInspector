@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "albatros.hpp"
 #include "departure.hpp"

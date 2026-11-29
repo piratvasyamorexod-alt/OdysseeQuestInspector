@@ -244,26 +244,29 @@ static bool OnAdarmos() {
     return adarmos && Value("CURRENTLEVEL") == adarmos;
 }
 
-static bool LoadedWorldIsKhorus() {
-    auto* world = ogame->GetGameWorld();
-    if (OQIKhorus::MatchesWorldName(world->GetWorldName().ToChar())
-        || OQIKhorus::MatchesWorldName(world->GetWorldFilename().ToChar())) return true;
-
-    // These two stationary quest givers identify the island even when the level name is different.
+static bool LoadedWorldHasQuestGiver(const char* firstDialogue, const char* secondDialogue) {
     const auto npcId = [](const char* dialogue) {
         auto* info = FindInfo(dialogue);
         return info ? info->GetNpcID() : -1;
     };
-    const int tom = npcId("KH_5003_NONE_TOM_ORKKUNDSCHAFTER");
-    const int martis = npcId("KH_5002_VLK_MARTIS_KOHLENMINESUCHE");
-    if (tom < 0 && martis < 0) return false;
+    const int first = npcId(firstDialogue);
+    const int second = npcId(secondDialogue);
+    if (first < 0 && second < 0) return false;
+    auto* world = ogame->GetGameWorld();
     for (auto* node = world->voblist_npcs; node; node = node->GetNextInList()) {
         auto* npc = node->GetData();
         if (!npc) continue;
         const int id = npc->GetInstance();
-        if (id >= 0 && (id == tom || id == martis)) return true;
+        if (id >= 0 && (id == first || id == second)) return true;
     }
     return false;
+}
+
+static bool LoadedWorldIsKhorus() {
+    auto* world = ogame->GetGameWorld();
+    return OQIKhorus::MatchesWorldName(world->GetWorldName().ToChar())
+        || OQIKhorus::MatchesWorldName(world->GetWorldFilename().ToChar())
+        || LoadedWorldHasQuestGiver("KH_5003_NONE_TOM_ORKKUNDSCHAFTER", "KH_5002_VLK_MARTIS_KOHLENMINESUCHE");
 }
 
 
@@ -288,6 +291,9 @@ static std::optional<Location> CurrentLocation() {
             return Location::Khorinis;
         }
         if (OnAlbatros()) return Location::AlbatrosThree;
+        if (LoadedWorldHasQuestGiver("DIA_ANDRE_MOD_LORDHAGEN", "DIA_GIACCOMO_ZWEIBILDERVERKAUFT")) {
+            return Location::Khorinis;
+        }
         return std::nullopt;
     }
     const auto khorus = Value("KHORUS_ZEN");
