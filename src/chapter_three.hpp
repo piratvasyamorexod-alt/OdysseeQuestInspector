@@ -80,6 +80,17 @@ inline constexpr Quest baldwinMessage{
     true, nullptr, L"Послание лорду Балдвину"
 };
 
+inline constexpr Quest pirateGold{
+    OQIAlbatros::quests[OQIAlbatros::PirateGold].topic,
+    OQIAlbatros::quests[OQIAlbatros::PirateGold].flag,
+    L"Идите на север за рыбацкую деревню. Найдите Спенсера в поселении гоблинов и обыщите затонувший корабль в болоте под деревней. В каюте лежит записка Раубейна и его оружие.\n"
+    L"Помогите Спенсеру с ритуалом и расспросите дух Раубейна о кладе. Спенсер проведёт к пещере под домами гоблинов. Выкопайте клад и отдайте Спенсеру амулет.\n"
+    L"Поиск продолжится в Варанте. Обыщите каюту Краснобородого на его корабле, заберите письмо и копию карты. От места высадки у Эрнста плывите вдоль берега к руинам с Пайком. За руинами в гроте ищите сундук с частью золота на площадке с грибами.\n"
+    L"В Угаре получите у Клааса карту острова Мендосы и покажите её Балдвину. В шестой главе на острове найдите Сэма. Возьмите части дневника у двух главарей мятежников на островках с падальщиками и кротокрысами и отдайте Сэму.\n"
+    L"Чтобы найти клад на острове, прочитайте карту Сэма и раскопайте 12 мест на обоих островках. Сложите буквы по номерам. Подсказка укажет место рядом с палаткой. Расскажите Балдвину о бегстве Мендосы на Дракону, когда узнаете об этом из письма или от Сэма.",
+    true, nullptr, L"Пиратское золото"
+};
+
 enum ShipQuest : std::size_t { Prisoner, Letter, LordHagen, Ore, DarkMages, Important, BaldwinMessage, Fleet, ShipQuestCount };
 inline constexpr std::array<Quest, ShipQuestCount> shipQuests{{
     prisoner, letter, hagen, ore, darkMages, important, baldwinMessage, OQIAlbatros::quests[OQIAlbatros::Fleet]
@@ -128,7 +139,7 @@ inline constexpr Quest KhorinisQuest(const char* topic, const char* flag,
 }
 
 inline constexpr auto khorinisQuests = std::array{
-    hagen, important, darkMages, ore,
+    hagen, important, darkMages, ore, pirateGold,
     KhorinisQuest("TOPIC_GEFAHRDURCHWARANE", "MIS_GEFAHRDURCHWARANE", L"Опасные вараны",
         L"После разговора с Гернотом отбейте нападение. Обойдите островок, избавьтесь от оставшихся варанов и доложите Герноту."),
     KhorinisQuest("TOPIC_BALTRAMFLUCHTHELFER", "MIS_BALTRAMFLUCHTHELFER", L"Организация побега",
@@ -361,6 +372,13 @@ inline Step KhorinisStep(const Quest& quest, const OQIKondehra::Facts& facts,
     if (flag == "MIS_BUDDLERTAMORA" && minersReady) return Step::Done;
     if (flag == "MIS_BOTSCHAFTANLORDBALDWIN" && status == Status::Running) return Step::Done;
     return OQIDeparture::Whole(status, true, facts.flag == 0 && facts.journal == Journal::Absent);
+}
+
+inline Step KhorinisPirateGoldStep(OQIKondehra::Status status, bool onVisit, bool treasureHandedIn) {
+    using OQIKondehra::Status;
+    if (status == Status::Done || (status == Status::Running && treasureHandedIn)) return Step::Done;
+    if (status == Status::Missed) return Step::Missed;
+    return onVisit ? OQIDeparture::Whole(status, true) : Step::Unknown;
 }
 
 }  // namespace OQIChapterThree

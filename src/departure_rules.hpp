@@ -193,6 +193,22 @@ static Step TamoraDeparture(OQITamora::QuestId id, const Facts& facts, Status st
     }
 }
 
+static Step AlbatrosPirateGoldStep(Status status, bool onVisit) {
+    using namespace OQIDeparture;
+    if (status == Status::Done) return Step::Done;
+    if (status == Status::Missed) return Step::Missed;
+    const auto halvar = Told("DIA_HALVAR_RAUHBEINSSCHATZKARTE");
+    if (halvar == 1 && Value("JONESSCHATZKARTEGEFUNDEN") == 1) return Step::Done;
+    if (!onVisit) return Step::Unknown;
+
+    const auto level = Value("CURRENTLEVEL");
+    const bool firstAnchorage = level && level == Value("SEAWORLD_ZEN");
+    const bool hasMap = InventoryAmount("ITWR_SEAMAP_RAUHBEINSSCHATZKARTE") > 0;
+    if (!firstAnchorage && !hasMap) return Step::Deferred;
+    return Checkpoint(halvar ? std::optional<bool>{false} : std::nullopt,
+                      firstAnchorage || NpcsAvailable({"MIL_9001_HALVAR"}));
+}
+
 static Step AlbatrosDeparture(OQIAlbatros::QuestId id, const Facts& facts, Status status) {
     namespace A = OQIAlbatros;
     using namespace OQIDeparture;
@@ -233,8 +249,7 @@ static Step AlbatrosDeparture(OQIAlbatros::QuestId id, const Facts& facts, Statu
     case A::LowerDeck:
         return level == Value("SEAWORLD2_ZEN") ? Whole(status, true) : Step::Deferred;
     case A::PirateGold:
-        if (!firstAnchorage && !HasUnpackedItem("ITWR_SEAMAP_RAUHBEINSSCHATZKARTE")) return Step::Deferred;
-        return Checkpoint(IsValue("JONESSCHATZKARTEGEFUNDEN", 1), wreckAccess && status != Status::Done);
+        return AlbatrosPirateGoldStep(status, true);
     case A::Boatswain:
         return Whole(status, wreckAccess && NpcsAvailable({harald, halvar, wolfgang, gernot, albin}));
     case A::Armor:

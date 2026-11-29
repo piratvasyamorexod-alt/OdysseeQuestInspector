@@ -495,7 +495,13 @@ static void RefreshQuests() {
         }
         if (selectedLocation == Location::Khorinis) {
             item.result = C::Inspect(facts);
-            item.step = currentVisit ? C::KhorinisStep(quest, facts, item.result.status, minersReady, prophecyRead) : Step::Unknown;
+            if (quest.flag && std::string_view(quest.flag) == C::pirateGold.flag) {
+                const bool treasureHandedIn = Value("MIS_SCHATZSUCHEFUERSPENCER") == 2;
+                item.step = C::KhorinisPirateGoldStep(item.result.status, currentVisit, treasureHandedIn);
+            } else {
+                item.step = currentVisit
+                    ? C::KhorinisStep(quest, facts, item.result.status, minersReady, prophecyRead) : Step::Unknown;
+            }
             if (currentVisit) progress.Add(item.step);
             continue;
         }
@@ -521,8 +527,12 @@ static void RefreshQuests() {
             }
             item.result = Evaluate(id, facts);
         }
-        item.step = currentVisit || selectedLocation == Location::Khorus
-            ? DepartureStep(i, facts, item.result.status) : Step::Unknown;
+        if (!currentVisit && selectedLocation == Location::Albatros && i == OQIAlbatros::PirateGold) {
+            item.step = AlbatrosPirateGoldStep(item.result.status, false);
+        } else {
+            item.step = currentVisit || selectedLocation == Location::Khorus
+                ? DepartureStep(i, facts, item.result.status) : Step::Unknown;
+        }
         if (currentVisit) progress.Add(item.step);
     }
 }
@@ -556,7 +566,7 @@ struct JournalRect {
     }
 };
 
-static constexpr char version[] = "1.4.0";
+static constexpr char version[] = "1.4.1";
 static constexpr unsigned long lineInk = 0xFF655740;
 static constexpr unsigned long bronzeInk = 0xFFDDB67D;
 

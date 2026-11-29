@@ -488,6 +488,32 @@ static void TestChapterThree() {
     Check(visit.Percent(true) == 0);
 }
 
+static void TestPirateGoldStages() {
+    namespace A = OQIAlbatros;
+    namespace C = OQIChapterThree;
+    using OQIDeparture::Step;
+
+    flags["KAPITEL"] = 2;
+    flags["CURRENTLEVEL"] = flags["SEAWORLD_ZEN"] = 16;
+    flags["JONESSCHATZKARTEGEFUNDEN"] = 1;
+    dialogs["DIA_HALVAR_RAUHBEINSSCHATZKARTE"] = 0;
+    Check(AlbatrosDeparture(A::PirateGold, {1}, Status::Running) == Step::Open);
+
+    flags["KAPITEL"] = 3;
+    flags["CURRENTLEVEL"] = 9;
+    Check(AlbatrosPirateGoldStep(Status::Running, false) == Step::Unknown);
+    dialogs["DIA_HALVAR_RAUHBEINSSCHATZKARTE"] = 1;
+    Check(AlbatrosPirateGoldStep(Status::Running, false) == Step::Done);
+    Check(AlbatrosDeparture(A::PirateGold, {1}, Status::Running) == Step::Done);
+    Check(AlbatrosPirateGoldStep(Status::Done, false) == Step::Done);
+
+    Check(std::string_view(C::pirateGold.flag) == A::quests[A::PirateGold].flag);
+    Check(C::KhorinisPirateGoldStep(Status::Running, true, false) == Step::Open);
+    Check(C::KhorinisPirateGoldStep(Status::Running, true, true) == Step::Done);
+    Check(C::KhorinisPirateGoldStep(Status::Running, false, true) == Step::Done);
+    Check(C::KhorinisPirateGoldStep(Status::Unknown, true, false) == Step::Unknown);
+}
+
 static void TestWalkthroughCoverage() {
     const auto check = [](const auto& entries) {
         for (const auto& quest : entries) {
@@ -521,4 +547,5 @@ int main() {
     TestDeparture();
     TestWalkthroughCoverage();
     TestChapterThree();
+    TestPirateGoldStages();
 }
