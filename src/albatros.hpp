@@ -9,7 +9,7 @@ enum QuestId : std::size_t {
     Fish, Stores, Flotsam, PirateGold, Contest,
     Sextant, Bully, Trade, Light, Herbs,
     Pay, LowerDeck, OreWeapon, Orcs, Lookout,
-    Destination, Pickpocket, Merchant, Hold,
+    Destination, Pickpocket, Merchant, Hold, Fleet,
     QuestCount
 };
 
@@ -120,6 +120,9 @@ inline constexpr std::array<OQIKondehra::Quest, QuestCount> quests{{
      L"Поговорите с Бьёрном и Гансом о капитане. Ганс подскажет, что нужно кольцо его торговой гильдии.\n"
      L"Кольцо лежит в запертом сундуке в каюте Ахава. Подготовьте вскрытие замков IV или ключ от этого сундука.\n"
      L"Покажите кольцо Ахаву и получите ключ от трюма. Для «Торгового корабля» затем обыщите трюм и предъявите знамя.", true},
+    {"TOPIC_ORKFLOTTE", "MIS_ORKFLOTTE",
+     L"Передайте Герноту сведения, собранные на Хорусе. После отплытия и боя осмотрите орочье судно.\n"
+     L"При освобождении Мартина найдите орочье письмо. Попросите Вульфиаса перевести его. Прочитайте перевод и отдайте Герноту.", true},
 }};
 
 }  // namespace OQIAlbatros

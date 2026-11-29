@@ -1,5 +1,12 @@
 #pragma once
 
+static std::optional<bool> KhorusFleetIntel() {
+    const auto lookout = Value("MIS_AUSGUCK");
+    if (lookout == 1 || lookout == 2) return true;
+    const auto dialogue = Told("KH_5004_VLK_HARALD_ORKFLOTTE");
+    return dialogue ? std::optional<bool>{*dialogue == 1} : std::nullopt;
+}
+
 static Start KhorusStartRule(OQIKhorus::QuestId id, bool onIsland) {
     namespace K = OQIKhorus;
     const auto chapter = Value("KAPITEL");

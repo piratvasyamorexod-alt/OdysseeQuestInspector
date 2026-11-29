@@ -217,6 +217,10 @@ static Step AlbatrosDeparture(OQIAlbatros::QuestId id, const Facts& facts, Statu
             return Step::Open;
         }
         return Step::Deferred;
+    case A::Fleet:
+        if (status == Status::Done) return Step::Done;
+        if (status == Status::Missed) return Step::Missed;
+        return status == Status::Running && (battle || NpcsAvailable({gernot})) ? Step::Open : Step::Deferred;
     case A::Destination:
         if (Told("DIA_BALDWIN_ORKANGRIFFKHORINIS") == 1) {
             return Whole(status, NpcsAvailable({"PAL_99000_BALDWIN"}), HasUntakenQuest(facts));
@@ -343,8 +347,7 @@ static Step KhorusDeparture(OQIKhorus::QuestId id, const Facts& facts, Status st
     if (status == Status::Done) return Step::Done;
     if (status == Status::Missed) return Step::Missed;
     if (id == OQIKhorus::Fleet) {
-        const auto told = Told("KH_5004_VLK_HARALD_ORKFLOTTE");
-        return Checkpoint(told ? std::optional<bool>{*told == 1} : std::nullopt, true);
+        return Checkpoint(KhorusFleetIntel(), true);
     }
     if (id == OQIKhorus::Goblins) {
         return Checkpoint(IsValue("PIRATENFLOSS_KHORUS_ENTDECKT", 1), true);

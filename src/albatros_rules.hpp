@@ -71,6 +71,8 @@ static Start AlbatrosStartRule(OQIAlbatros::QuestId id) {
                                 {Value("HAWK_9308_HALLO"), 1}}), "MIL_9008_HAWK");
     case A::Lookout:
         return DialogOffer("PAL_99002_GERNOT", "DIA_GERNOT_AUSGUCK", {{Value("MIS_KHORUSPROVIANT"), 2}});
+    case A::Fleet:
+        return Start::Later;
     case A::Destination: {
         const auto offer = DialogOffer(harald, "DIA_HARALD_REISEWOHIN",
             {{Told("DIA_HARALD_SITUATIONFESTLAND"), 1}});
@@ -93,4 +95,15 @@ static Start AlbatrosStartRule(OQIAlbatros::QuestId id) {
 static bool AlbatrosClosedRule(OQIAlbatros::QuestId id, const Facts& facts) {
     return id == OQIAlbatros::Bully && facts.flag == 3 && Told("DIA_KNUT_DUELL") == 1
         && Told("DIA_KNUT_AFTERFIGHT") == 1;
+}
+
+static Result InspectAlbatros(OQIAlbatros::QuestId id, Facts& facts) {
+    facts.windowClosed = AlbatrosClosedRule(id, facts);
+    if (facts.flag == 0) facts.start = AlbatrosStartRule(id);
+    const auto result = Evaluate(facts);
+    if (id == OQIAlbatros::Fleet && result.status == Status::Running
+        && KhorusFleetIntel() != true && Value("MIS_KHORUSPROVIANT") != 2) {
+        return {Status::Later, Evidence::StartRule};
+    }
+    return result;
 }

@@ -423,9 +423,9 @@ static bool ClosedRule(QuestId quest, std::optional<int> flag) {
 
 // Tamora-specific start and closing conditions are defined beside the catalog.
 #include "tamora_rules.hpp"
+#include "khorus_rules.hpp"
 #include "albatros_rules.hpp"
 #include "adarmos_rules.hpp"
-#include "khorus_rules.hpp"
 #include "departure_rules.hpp"
 
 static std::string Russian(std::wstring_view value);
@@ -449,10 +449,7 @@ static void RefreshQuests() {
         facts.flag = Value(quest.flag);
         facts.journal = ReadJournal(item.title);
         if (selectedLocation == Location::Albatros) {
-            const auto id = static_cast<OQIAlbatros::QuestId>(i);
-            facts.windowClosed = AlbatrosClosedRule(id, facts);
-            if (facts.flag == 0) facts.start = AlbatrosStartRule(id);
-            item.result = Evaluate(facts);
+            item.result = InspectAlbatros(static_cast<OQIAlbatros::QuestId>(i), facts);
         } else if (selectedLocation == Location::Tamora) {
             const auto id = static_cast<OQITamora::QuestId>(i);
             facts.windowClosed = TamoraClosedRule(id, facts);
@@ -473,10 +470,9 @@ static void RefreshQuests() {
             }
             item.result = Evaluate(id, facts);
         }
-        if (currentVisit) {
-            item.step = DepartureStep(i, facts, item.result.status);
-            progress.Add(item.step);
-        }
+        item.step = currentVisit || selectedLocation == Location::Khorus
+            ? DepartureStep(i, facts, item.result.status) : Step::Unknown;
+        if (currentVisit) progress.Add(item.step);
     }
 }
 
@@ -509,7 +505,7 @@ struct JournalRect {
     }
 };
 
-static constexpr char version[] = "1.3.3";
+static constexpr char version[] = "1.3.4";
 static constexpr unsigned long lineInk = 0xFF655740;
 static constexpr unsigned long bronzeInk = 0xFFDDB67D;
 
@@ -1035,11 +1031,13 @@ static std::string QuestTitle(const QuestItem& item) {
 static const wchar_t* QuestStatus(const QuestItem& item) {
     if (beforeDeparture) return DepartureLabel(item.step);
     const auto status = item.result.status;
-    if (currentVisit && status != Status::Done && status != Status::Missed) {
-        if (item.step == Step::Deferred) return L"Другой этап";
+    if (status != Status::Done && status != Status::Missed) {
         if (item.step == Step::Done) return L"Этап завершён";
-        if (item.step == Step::Open && status == Status::Later) return L"Откроется здесь";
-        if (item.step == Step::Open && status == Status::Unknown) return L"Местный этап";
+        if (currentVisit) {
+            if (item.step == Step::Deferred) return L"Другой этап";
+            if (item.step == Step::Open && status == Status::Later) return L"Откроется здесь";
+            if (item.step == Step::Open && status == Status::Unknown) return L"Местный этап";
+        }
     }
     return StatusText(status);
 }
@@ -1139,7 +1137,7 @@ static void PaintDetails(const JournalLayout& ui, std::size_t id, const JournalI
 }
 
 static Ink QuestInk(const QuestItem& item) {
-    if (item.result.status == Status::Done || (currentVisit && item.step == Step::Done)) return Ink::Done;
+    if (item.result.status == Status::Done || item.step == Step::Done) return Ink::Done;
     if (item.result.status == Status::Missed || (currentVisit && item.step == Step::Missed)) return Ink::Missed;
     return Ink::Paper;
 }
@@ -1174,8 +1172,9 @@ static void PaintQuests(const JournalLayout& ui, const JournalInput& input, cons
         if (beforeDeparture) {
             if (!OQIDeparture::NeedsReview(item.step)) continue;
             if (questFilter != 0 && item.step != departureFilters[questFilter - 1]) continue;
-        } else if (questFilter != 0 && static_cast<int>(item.result.status) + 1 != questFilter) {
-            continue;
+        } else if (questFilter != 0) {
+            const auto status = item.step == Step::Done ? Status::Done : item.result.status;
+            if (static_cast<int>(status) + 1 != questFilter) continue;
         }
         visible.push_back(i);
     }

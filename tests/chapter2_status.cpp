@@ -73,9 +73,9 @@ static Start WithNpc(Start ready, const char* name) {
 }
 
 #include "../src/tamora_rules.hpp"
+#include "../src/khorus_rules.hpp"
 #include "../src/albatros_rules.hpp"
 #include "../src/adarmos_rules.hpp"
-#include "../src/khorus_rules.hpp"
 
 enum class Location { Albatros, Kondehra, Tamora, Adarmos, Khorus, KhorusReturn };
 static Location chosenLocation = Location::Kondehra;
@@ -133,9 +133,7 @@ static void TestTamora() {
 }
 
 static Result Inspect(OQIAlbatros::QuestId id, Facts facts) {
-    facts.windowClosed = AlbatrosClosedRule(id, facts);
-    if (facts.flag == 0) facts.start = AlbatrosStartRule(id);
-    return Evaluate(facts);
+    return InspectAlbatros(id, facts);
 }
 
 static void TestAlbatros() {
@@ -145,7 +143,8 @@ static void TestAlbatros() {
     actors.clear();
     items.clear();
 
-    Check(A::quests.size() == 24);
+    Check(A::quests.size() == 25);
+    Check(std::string_view(A::quests[A::Fleet].flag) == "MIS_ORKFLOTTE");
     Check(Inspect(A::Boatswain, {0}).status == Status::Unknown);
     actors.insert("MIL_9000_HARALD");
     dialogs["DIA_HARALD_JOBBOOTSMANN"] = 0;
@@ -182,7 +181,14 @@ static void TestAlbatros() {
     dialogs["DIA_GERNOT_AUSGUCK"] = 0;
     flags["MIS_KHORUSPROVIANT"] = 1;
     Check(Inspect(A::Lookout, {0}).status == Status::Later);
+    Check(Inspect(A::Fleet, {1, Journal::Running}).status == Status::Later);
+    dialogs["KH_5004_VLK_HARALD_ORKFLOTTE"] = 1;
+    Check(Inspect(A::Fleet, {1, Journal::Running}).status == Status::Running);
+    dialogs.clear();
+    dialogs["DIA_GERNOT_AUSGUCK"] = 0;
     flags["MIS_KHORUSPROVIANT"] = 2;
+    Check(Inspect(A::Fleet, {1, Journal::Running}).status == Status::Running);
+    Check(Inspect(A::Fleet, {2, Journal::Success}).status == Status::Done);
     Check(Inspect(A::Lookout, {0}).status == Status::Available);
     flags["CURRENTLEVEL"] = 57;
     Check(Inspect(A::Lookout, {0}).status == Status::Later);
@@ -289,6 +295,9 @@ static void TestKhorus() {
     flags["PIRATENFLOSS_KHORUS_ENTDECKT"] = 1;
     Check(DepartureStep(K::Fleet, {1}, Status::Running) == Step::Done);
     Check(DepartureStep(K::Goblins, {1}, Status::Running) == Step::Done);
+    dialogs.erase("KH_5004_VLK_HARALD_ORKFLOTTE");
+    flags["MIS_AUSGUCK"] = 1;
+    Check(DepartureStep(K::Fleet, {1}, Status::Running) == Step::Done);
     Check(inspect(K::Fleet, {1, Journal::Running}) == Status::Running);
     Check(inspect(K::Goblins, {1, Journal::Running}) == Status::Running);
 
