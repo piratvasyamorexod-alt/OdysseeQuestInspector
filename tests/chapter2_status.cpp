@@ -466,7 +466,10 @@ static void TestChapterThree() {
     Check(C::KhorinisStep(miners, {1}, Status::Running) == Step::Open);
     Check(C::KhorinisStep(miners, {1}, Status::Running, true) == Step::Done);
     Check(C::KhorinisStep(C::baldwinMessage, {1}, Status::Running) == Step::Done);
-    Check(C::KhorinisStep(khorinisQuest("MIS_SUCHEXARDAS"), {1}, Status::Running) == Step::Deferred);
+    Check(C::KhorinisStep(khorinisQuest("MIS_SCHWARZERTURM"), {1}, Status::Running) == Step::Deferred);
+    Check(std::wstring_view(khorinisQuest("MIS_NACHRICHTSCOTT").fallbackTitle) == L"Оперативная сводка");
+    Check(std::string_view(khorinisQuest("MIS_FINDELORDANDRE").topic) == "TOPIC_FINDELORDANDRE");
+    Check(std::string_view(khorinisQuest("MIS_LORDANDRE").topic) == "TOPIC_LORDANDRE");
     Check(C::Inspect({0, Journal::Absent}).status == Status::Unknown);
     Check(C::Inspect({std::nullopt, Journal::Success}).status == Status::Done);
     Check(C::Inspect({1, Journal::Failure}).status == Status::Missed);
