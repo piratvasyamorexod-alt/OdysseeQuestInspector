@@ -467,6 +467,11 @@ static void TestChapterThree() {
     Check(C::KhorinisStep(miners, {1}, Status::Running, true) == Step::Done);
     Check(C::KhorinisStep(C::baldwinMessage, {1}, Status::Running) == Step::Done);
     Check(C::KhorinisStep(khorinisQuest("MIS_SCHWARZERTURM"), {1}, Status::Running) == Step::Deferred);
+    const auto& boneWarriors = khorinisQuest("MIS_KNOCHENKRIEGER");
+    Check(std::string_view(boneWarriors.topic) == "TOPIC_KNOCHENKRIEGER");
+    Check(C::KhorinisStep(boneWarriors, {1}, Status::Running) == Step::Deferred);
+    const auto bengarHint = std::wstring_view(khorinisQuest("MIS_BEFREIUNGFARMBENGAR").walkthrough);
+    Check(bengarHint.find(L"на ферме Онара") != std::wstring_view::npos);
     Check(std::wstring_view(khorinisQuest("MIS_NACHRICHTSCOTT").fallbackTitle) == L"Оперативная сводка");
     Check(std::string_view(khorinisQuest("MIS_FINDELORDANDRE").topic) == "TOPIC_FINDELORDANDRE");
     Check(std::string_view(khorinisQuest("MIS_LORDANDRE").topic) == "TOPIC_LORDANDRE");
