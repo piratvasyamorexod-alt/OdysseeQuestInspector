@@ -662,6 +662,23 @@ class JournalView : public zCView {
         DrawSprite(scrollView, pposx + x + inset, pposy + y, width, height, ink);
     }
 
+    void DrawCloseButton() {
+        const auto& box = closeButton;
+        const int width = nax(box.x + box.width) - nax(box.x);
+        const int height = nay(box.y + box.height) - nay(box.y);
+        if (width <= 0 || height <= 0) return;
+        const int size = (std::min)({width, height, std::clamp(height * 2 / 3, 8, 20)});
+        const int stroke = size >= 11 ? 2 : 1;
+        const int x = pposx + nax(box.x) + (width - size) / 2;
+        const int y = pposy + nay(box.y) + (height - size) / 2;
+        const int diagonal = size - stroke;
+        const auto ink = closeHovered ? 0xFFFFEAC4UL : bronzeInk;
+        for (int i = 0; i <= diagonal; ++i) {
+            DrawSprite(scrollView, x + i, y + i, stroke, stroke, ink);
+            DrawSprite(scrollView, x + diagonal - i, y + i, stroke, stroke, ink);
+        }
+    }
+
     JournalView(oCGame& game, JournalRect box)
         : zCView(box.x, box.y, box.x + box.width, box.y + box.height), game(game) {
         SetFont(screen->GetFont());
@@ -688,6 +705,8 @@ public:
     };
 
     JournalInput pending;
+    JournalRect closeButton{};
+    bool closeHovered = false;
     std::optional<ScrollBar> listScrollBar, hintScrollBar;
     std::optional<int> listGrabOffset, hintGrabOffset;
 
@@ -805,6 +824,7 @@ public:
         zrenderer->SetAlphaBlendSource(zRND_ALPHA_SOURCE_MATERIAL);
         zCView::Blit();
         for (const auto& rule : rules) DrawRule(rule.bounds, 0, rule.color);
+        DrawCloseButton();
         for (const auto* bar : {&listScrollBar, &hintScrollBar}) {
             if (*bar) {
                 const int width = nax((*bar)->track.width);
@@ -1317,7 +1337,7 @@ static void PaintRaw(const JournalLayout& ui) {
                   static_cast<int>(rawItems.size()), OQIManifest::kCount);
     Text(ui.margin, ui.Y(2), line, width, Ink::Muted);
     Text(ui.margin, ui.footer, Russian(L"Влево/вправо · Страница    Shift+F · Фильтр    R · Обновить"), width, Ink::Muted);
-    Text(ui.margin, ui.footer + ui.line, Russian(L"Esc · Закрыть    Shift+D · Задания"), width, Ink::Muted);
+    Text(ui.margin, ui.footer + ui.line, Russian(L"Shift+D · Задания"), width, Ink::Muted);
     if (ui.rows == 0) return;
     const int begin = page * pageSize;
     const int end = (std::min)(begin + pageSize, count);
@@ -1434,17 +1454,13 @@ static void Loop() {
         const int statusWidth = TextWidth(status);
         Text(ui.Right() - statusWidth, ui.footer + ui.line, status, statusWidth, Ink::Muted);
     }
-    const std::string closeLabel = "Esc";
-    const int closeWidth = TextWidth(closeLabel);
-    const JournalRect closeButton{ui.Right() - closeWidth - ui.margin, ui.Y(0),
-                                  closeWidth + ui.margin, ui.line};
-    const bool closeHovered = mouse.Over(closeButton);
-    if (mouse.pressed && closeHovered) {
+    const int closeWidth = journal->anx((std::max)(26, journal->nay(ui.line)));
+    journal->closeButton = {ui.Right() - closeWidth, ui.Y(0), closeWidth, ui.line};
+    journal->closeHovered = mouse.Over(journal->closeButton);
+    if (mouse.pressed && journal->closeHovered) {
         CloseJournal();
         return;
     }
-    Text(ui.Right() - closeWidth, closeButton.y, closeLabel, closeWidth,
-         closeHovered ? Ink::Bright : Ink::Gold);
     if (diagnostics) {
         if (filterPressed) { rawFilter = (rawFilter + 1) % rawFilterCount; page = 0; }
         if (refreshPressed) RefreshRaw();
@@ -1454,7 +1470,7 @@ static void Loop() {
         return;
     }
 
-    const JournalRect chapters{ui.margin, ui.Y(0), closeButton.x - ui.margin, ui.line};
+    const JournalRect chapters{ui.margin, ui.Y(0), journal->closeButton.x - ui.margin, ui.line};
     if (const auto clicked = ClickedTab(chapters, chapterCount, mouse); clicked && *clicked + 1 != selectedChapter) {
         SelectChapter(*clicked + 1);
         input = {};
