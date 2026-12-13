@@ -16,6 +16,7 @@
 #include "albatros.hpp"
 #include "chapter_three.hpp"
 #include "departure.hpp"
+#include "jharkendar.hpp"
 #include "journal_mouse_win32.hpp"
 #include "khorus.hpp"
 #include "kondehra.hpp"
@@ -41,12 +42,13 @@ static int questFilter = 0;
 static int rawFilter = 0;
 static int page = 0;
 static int selected = 0;
-enum class Location : std::size_t { Albatros, Kondehra, Tamora, Adarmos, Khorus, KhorusReturn, AlbatrosThree, Khorinis };
+enum class Location : std::size_t { Albatros, Kondehra, Tamora, Adarmos, Khorus, KhorusReturn, AlbatrosThree, Khorinis, Jharkendar };
 static constexpr Location chapterTwo[] = {
     Location::Kondehra, Location::Albatros, Location::Tamora, Location::Adarmos, Location::Khorus
 };
-static constexpr Location chapterThree[] = {Location::AlbatrosThree, Location::Khorinis};
-static constexpr Location chapterFour[] = {Location::KhorusReturn};
+static constexpr Location chapterThree[] = {Location::AlbatrosThree, Location::Khorinis, Location::Jharkendar};
+static constexpr Location chapterFour[] = {Location::KhorusReturn, Location::Jharkendar};
+static constexpr Location chapterFive[] = {Location::Jharkendar};
 static std::optional<Location> location;
 static std::optional<std::size_t> revealedQuest;
 static std::chrono::steady_clock::time_point nextRefresh;
@@ -55,6 +57,7 @@ struct RawItem { std::string name; int value; };
 struct QuestItem {
     std::string title;
     Result result;
+    const wchar_t* nextStep = nullptr;
     OQIDeparture::Step step = OQIDeparture::Step::Unknown;
 };
 static OQIDeparture::Progress progress;
@@ -77,6 +80,7 @@ static constexpr Catalog catalogs[] = {
     {L"Хорус", OQIKhorus::returnQuests.data(), OQIKhorus::returnQuests.size()},
     {L"Альбатрос", OQIChapterThree::shipQuests.data(), OQIChapterThree::shipQuests.size()},
     {L"Хоринис", OQIChapterThree::khorinisQuests.data(), OQIChapterThree::khorinisQuests.size()},
+    {L"Яркендар", OQIJharkendar::quests.data(), OQIJharkendar::quests.size()},
 };
 
 static Location SelectedLocation() {
@@ -87,6 +91,7 @@ static std::span<const Location> ChapterLocations(int chapter) {
     if (chapter == 2) return chapterTwo;
     if (chapter == 3) return chapterThree;
     if (chapter == 4) return chapterFour;
+    if (chapter == 5) return chapterFive;
     return {};
 }
 
@@ -279,15 +284,20 @@ static bool OnAlbatros() {
 
 static std::optional<Location> CurrentLocation() {
     namespace C = OQIChapterThree;
-    if (Value("KAPITEL") == 3) {
-        auto* world = ogame->GetGameWorld();
-        auto loaded = C::LoadedWorld(world->GetWorldFilename().ToChar());
-        if (loaded == C::World::Unknown) loaded = C::LoadedWorld(world->GetWorldName().ToChar());
+    auto* world = ogame->GetGameWorld();
+    auto loaded = C::LoadedWorld(world->GetWorldFilename().ToChar());
+    if (loaded == C::World::Unknown) loaded = C::LoadedWorld(world->GetWorldName().ToChar());
+    const int chapter = Value("KAPITEL").value_or(0);
+    const auto level = Value("CURRENTLEVEL");
+    const auto isLevel = [level](const char* name) { return level && level == Value(name); };
+    if (OQIJharkendar::HasCatalog(chapter) && (loaded == C::World::Jharkendar
+        || (loaded == C::World::Unknown && (isLevel("MODADDONWORLD_ZEN") || isLevel("ADDONWORLD_ZEN"))))) {
+        return Location::Jharkendar;
+    }
+    if (chapter == 3) {
         if (loaded == C::World::Khorinis) return Location::Khorinis;
         if (loaded == C::World::Ship) return Location::AlbatrosThree;
-
-        const auto level = Value("CURRENTLEVEL");
-        if (level && (level == Value("NEWWORLD_ZEN") || level == Value("KHORINIS_ZEN"))) {
+        if (isLevel("MODNEWWORLD_ZEN") || isLevel("NEWWORLD_ZEN") || isLevel("KHORINIS_ZEN")) {
             return Location::Khorinis;
         }
         if (OnAlbatros()) return Location::AlbatrosThree;
@@ -298,12 +308,11 @@ static std::optional<Location> CurrentLocation() {
     }
     const auto khorus = Value("KHORUS_ZEN");
     if (LoadedWorldIsKhorus() || (khorus && Value("CURRENTLEVEL") == khorus)) {
-        return Value("KAPITEL") == 4 ? Location::KhorusReturn : Location::Khorus;
+        return chapter == 4 ? Location::KhorusReturn : Location::Khorus;
     }
     if (OnKondehra()) return Location::Kondehra;
     if (OnTamora()) return Location::Tamora;
     if (OnAdarmos()) return Location::Adarmos;
-    auto* world = ogame->GetGameWorld();
     if (OnAlbatros() || C::LoadedWorld(world->GetWorldFilename().ToChar()) == C::World::Ship
         || C::LoadedWorld(world->GetWorldName().ToChar()) == C::World::Ship) return Location::Albatros;
     return std::nullopt;
@@ -455,6 +464,7 @@ static bool ClosedRule(QuestId quest, std::optional<int> flag) {
 #include "albatros_rules.hpp"
 #include "adarmos_rules.hpp"
 #include "departure_rules.hpp"
+#include "jharkendar_rules.hpp"
 
 static std::string Russian(std::wstring_view value);
 
@@ -479,6 +489,7 @@ static void RefreshQuests() {
     for (std::size_t i = 0; i < questItems.size(); ++i) {
         const auto& quest = catalog.entries[i];
         auto& item = questItems[i];
+        item.nextStep = nullptr;
         item.title = quest.topic ? TopicTitle(quest.topic) : std::string{};
         if (item.title.empty() && quest.fallbackTitle) item.title = Russian(quest.fallbackTitle);
         Facts facts;
@@ -491,6 +502,18 @@ static void RefreshQuests() {
             item.result = C::InspectShip(id, facts, atSeaBattle, hasLetter);
             item.step = currentVisit ? C::ShipStep(id, item.result.status) : Step::Unknown;
             if (currentVisit) progress.Add(item.step);
+            continue;
+        }
+        if (selectedLocation == Location::Jharkendar) {
+            const auto id = static_cast<OQIJharkendar::QuestId>(i);
+            item.result = InspectJharkendar(id, facts, currentVisit);
+            const bool staffFound = currentVisit && id == OQIJharkendar::Staff
+                && item.result.status == Status::Running && InventoryAmount("ITMW_ADDON_STAB01") > 0;
+            item.step = currentVisit ? OQIJharkendar::VisitStep(id, item.result.status, staffFound) : Step::Unknown;
+            if (currentVisit) {
+                progress.Add(item.step);
+                item.nextStep = JharkendarNext(id, item.result.status, staffFound);
+            }
             continue;
         }
         if (selectedLocation == Location::Khorinis) {
@@ -566,7 +589,7 @@ struct JournalRect {
     }
 };
 
-static constexpr char version[] = "1.4.2";
+static constexpr char version[] = "1.5.0";
 static constexpr unsigned long lineInk = 0xFF655740;
 static constexpr unsigned long bronzeInk = 0xFFDDB67D;
 
@@ -1087,7 +1110,7 @@ static void PaintLocationTabs(const JournalRect& row, std::span<const Location> 
 static void PaintProgress(const JournalLayout& ui) {
     const auto active = SelectedLocation();
     const bool fullCatalog = active == Location::Khorus || active == Location::KhorusReturn
-        || active == Location::Khorinis;
+        || active == Location::Khorinis || active == Location::Jharkendar;
     std::string line;
     if (!currentVisit) {
         line = Russian(L"Прогресс визита доступен на вкладке текущей локации.");
@@ -1188,6 +1211,7 @@ static void PaintDetails(const JournalLayout& ui, std::size_t id, const JournalI
         auto wrapped = WrapText(paragraph, textWidth);
         lines.insert(lines.end(), std::make_move_iterator(wrapped.begin()), std::make_move_iterator(wrapped.end()));
     };
+    if (item.nextStep) append(Russian(item.nextStep));
     std::wstring_view walkthrough = quest.walkthrough;
     for (int step = 1; !walkthrough.empty(); ++step) {
         const auto end = walkthrough.find(L'\n');

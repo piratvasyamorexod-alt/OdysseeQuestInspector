@@ -10,7 +10,7 @@ namespace OQIChapterThree {
 using OQIKondehra::Quest;
 using OQIDeparture::Step;
 
-enum class World { Unknown, Ship, Khorinis };
+enum class World { Unknown, Ship, Khorinis, Jharkendar };
 
 inline World LoadedWorld(std::string_view name) {
     const auto directory = name.find_last_of("/\\");
@@ -25,7 +25,8 @@ inline World LoadedWorld(std::string_view name) {
         }
         return true;
     };
-    if (equals("NEWWORLD") || equals("KHORINIS")) return World::Khorinis;
+    if (equals("NEWWORLD") || equals("MODNEWWORLD") || equals("KHORINIS")) return World::Khorinis;
+    if (equals("ADDONWORLD") || equals("MODADDONWORLD")) return World::Jharkendar;
     if (equals("SEAWORLD") || equals("SEAWORLD2") || equals("SEAWORLD3")
         || equals("SEAWORLDFIGHT")) return World::Ship;
     return World::Unknown;

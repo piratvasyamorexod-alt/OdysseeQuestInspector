@@ -2,6 +2,7 @@
 #include "../src/albatros.hpp"
 #include "../src/chapter_three.hpp"
 #include "../src/departure.hpp"
+#include "../src/jharkendar.hpp"
 #include "../src/khorus.hpp"
 #include "../src/tamora.hpp"
 
@@ -82,6 +83,7 @@ enum class Location { Albatros, Kondehra, Tamora, Adarmos, Khorus, KhorusReturn,
 static Location chosenLocation = Location::Kondehra;
 static Location SelectedLocation() { return chosenLocation; }
 #include "../src/departure_rules.hpp"
+#include "../src/jharkendar_rules.hpp"
 
 static void Check(bool condition) {
     if (!condition) std::abort();
@@ -436,7 +438,11 @@ static void TestChapterThree() {
     Check(C::LoadedWorld("Seaworld2") == C::World::Ship);
     Check(C::LoadedWorld("SEAWORLDFIGHT\\SEAWORLDFIGHT.ZEN") == C::World::Ship);
     Check(C::LoadedWorld("KHORUS.ZEN") == C::World::Unknown);
-    Check(C::LoadedWorld("ADDONWORLD.ZEN") == C::World::Unknown);
+    Check(C::LoadedWorld("ADDONWORLD.ZEN") == C::World::Jharkendar);
+    Check(C::LoadedWorld("Worlds\\ModAddonWorld.zen") == C::World::Jharkendar);
+    Check(C::LoadedWorld("MODADDONWORLD") == C::World::Jharkendar);
+    Check(C::LoadedWorld("MODNEWWORLD") == C::World::Khorinis);
+    Check(C::LoadedWorld("MODADDONWORLD_OLD.ZEN") == C::World::Unknown);
     Check(C::LoadedWorld("NEWWORLD/OTHER.ZEN") == C::World::Unknown);
     Check(C::LoadedWorld("NEWWORLD.SAV") == C::World::Unknown);
     Check(C::LoadedWorld("") == C::World::Unknown);
@@ -494,6 +500,54 @@ static void TestChapterThree() {
     }
     Check(visit.Total(true) == static_cast<int>(C::khorinisQuests.size()));
     Check(visit.Percent(true) == 0);
+}
+
+static void TestJharkendar() {
+    namespace J = OQIJharkendar;
+    using OQIDeparture::Step;
+
+    Check(!J::HasCatalog(2) && J::HasCatalog(3) && J::HasCatalog(4) && J::HasCatalog(5));
+    Check(!J::HasCatalog(6));
+    Check(J::quests.size() == 27);
+    std::set<std::string_view> topics, missionFlags;
+    for (const auto& quest : J::quests) {
+        Check(quest.topic && topics.emplace(quest.topic).second);
+        Check(quest.fallbackTitle && *quest.fallbackTitle && quest.walkthrough && *quest.walkthrough);
+        if (quest.flag) Check(missionFlags.emplace(quest.flag).second);
+    }
+    Check(J::quests[J::Stones].flag == nullptr);
+    Check(J::Inspect(J::Stones, {std::nullopt, Journal::Running}, 0).status == Status::Running);
+    Check(J::Inspect(J::Stones, {std::nullopt, Journal::Running}, 1).status == Status::Done);
+    Check(J::Inspect(J::Stones, {std::nullopt, Journal::Absent}).status == Status::Unknown);
+    Check(J::Inspect(J::Hunt, {3}).status == Status::Missed);
+    Check(J::Inspect(J::Skip, {3}).status == Status::Missed);
+    Check(J::Inspect(J::Seer, {3}).status == Status::Missed);
+    Check(J::Inspect(J::Hunt, {3, Journal::Success}).status == Status::Unknown);
+    Check(J::Inspect(J::Ogres, {2, Journal::Failure}).status == Status::Unknown);
+    Check(J::Inspect(J::Ogres, {4}).status == Status::Unknown);
+    Check(J::VisitStep(J::Staff, Status::Running) == Step::Deferred);
+    Check(J::VisitStep(J::Staff, Status::Running, true) == Step::Done);
+
+    dialogs["DIA_PIR_8000_GREG_SUCHESKIP"] = 0;
+    dialogs["DIA_PIR_8000_GREG_AUFTRAG"] = 0;
+    actors.insert("PIR_8000_GREG");
+    Check(InspectJharkendar(J::Focus, {0}, true).status == Status::Later);
+    dialogs["DIA_PIR_8000_GREG_AUFTRAG"] = 1;
+    Check(InspectJharkendar(J::Focus, {0}, true).status == Status::Available);
+    Check(InspectJharkendar(J::Focus, {0}, false).status == Status::Unknown);
+    actors.erase("PIR_8000_GREG");
+    Check(InspectJharkendar(J::Focus, {0}, true).status == Status::Unknown);
+    Check(!JharkendarNext(J::Focus, Status::Running, false));
+    packedQuantities["ITMI_FOCUS"] = 1;
+    dialogs["DIA_PIR_8000_GREG_SUCHESKIP"] = 1;
+    Check(JharkendarNext(J::Focus, Status::Running, false) != nullptr);
+    Check(!JharkendarNext(J::Focus, Status::Done, false));
+    packedQuantities.erase("ITMI_FOCUS");
+    dialogs["DIA_KILLIAN_PIRATEN"] = 1;
+    dialogs["DIA_PIR_8000_GREG_WANTTOSIGNUP"] = 1;
+    Check(InspectJharkendar(J::PirateCamp, {0}, true).status == Status::Missed);
+    Check(InspectJharkendar(J::PirateCamp, {1, Journal::Running}, true).status == Status::Running);
+    Check(InspectJharkendar(J::PirateCamp, {2, Journal::Success}, true).status == Status::Done);
 }
 
 static void TestPirateGoldStages() {
@@ -556,4 +610,5 @@ int main() {
     TestWalkthroughCoverage();
     TestChapterThree();
     TestPirateGoldStages();
+    TestJharkendar();
 }
