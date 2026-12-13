@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 // Included inside OQI to use the same read-only game queries as the other catalogs.
 static OQIKondehra::Start JharkendarOffer(
