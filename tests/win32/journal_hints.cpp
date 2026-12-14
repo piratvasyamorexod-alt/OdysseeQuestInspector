@@ -13,6 +13,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <unordered_map>
 #include <vector>
 
 using namespace OQIKondehra;
@@ -106,14 +107,28 @@ static std::optional<int> UpdateScrollBar(const JournalRect&, int count, int cap
 }
 #include "journal_details.inc"
 
-// Exercise the runtime hints supplied by the second text-bearing header too.
+// Record the same read-only inputs the game adapter supplies to the rules.
+static std::unordered_map<std::string, int> values, told, inventory;
+static bool fixture = false, npcPresent = true;
+static std::optional<int> Lookup(const std::unordered_map<std::string, int>& map, const char* name) {
+    const auto item = map.find(name);
+    return item == map.end() ? std::nullopt : std::optional<int>{item->second};
+}
 static std::optional<int> Value(const char* name) {
+    if (fixture) return Lookup(values, name);
     return std::string_view(name) == "MIS_GOBLINDORF" ? 2 : 1;
 }
-static std::optional<int> Told(const char*) { return 1; }
-static Start Require(std::initializer_list<std::pair<std::optional<int>, int>>) { return Start::Yes; }
-static Start WithNpc(Start ready, const char*) { return ready; }
-static int InventoryAmount(const char*) { return 1; }
+static std::optional<int> Told(const char* name) { return fixture ? Lookup(told, name) : std::optional<int>{1}; }
+static Start Require(std::initializer_list<std::pair<std::optional<int>, int>> checks) {
+    bool incomplete = false;
+    for (const auto& check : checks) {
+        if (check.first && *check.first != check.second) return Start::Later;
+        if (!check.first) incomplete = true;
+    }
+    return incomplete ? Start::Unknown : Start::Yes;
+}
+static Start WithNpc(Start ready, const char*) { return ready == Start::Yes && !npcPresent ? Start::Unknown : ready; }
+static int InventoryAmount(const char* name) { return fixture ? Lookup(inventory, name).value_or(0) : 1; }
 #include "jharkendar_rules.hpp"
 
 static bool IsRepresentable(std::wstring_view text) {
@@ -144,6 +159,64 @@ static std::vector<std::string> ReadNumberedParagraphs(const std::vector<std::st
         else if (!out.empty()) out.back() += ' ' + line;
     }
     return out;
+}
+
+static void CheckJharkendarStatuses() {
+    fixture = true;
+    // Opening state verified in the archived Jharkendar visit: no mission progress,
+    // no collection turn-in, no deal with Francis, and no first Seer letter read.
+    values = {{"MIS_KUNSTSAMMLER", 0}, {"MIS_SUCHENACHSKIP", 0}, {"MIS_ZOFFPIRATENLAGER", 0},
+              {"FRANCISDEAL", 0}, {"ERSTERBRIEFSEHERGELESEN", 0}, {"MIS_DERSEHER", 0}};
+    told = {{"DIA_PIR_8017_TOM_GEFALLEN", 0}, {"DIA_PIR_8019_GARVELL_HELLO", 0},
+            {"DIA_PIR_8001_FRANCIS_LANGEWEILE", 0}, {"DIA_SEHER_ERSTEFRAGEN", 0},
+            {"DIA_SEHER_SEHERGEFUNDEN", 0}, {"DIA_KDW_14091_SEHER_ARTEFAKTKLAUE", 0},
+            {"DIA_KDW_14091_SEHER_ARTEFAKTHIMMELSSCHEIBE", 0}};
+    const auto check = [](J::QuestId id, Facts facts, Status expected, bool current = true) {
+        auto& item = questItems[id];
+        item.result = InspectJharkendar(id, facts, current);
+        Check(item.result.status == expected, J::quests[id].topic);
+        const auto labels = Paint(id, {50, 32, 1, 40, 350});
+        Check(labels.size() >= 3 && labels[2] == Russian(StatusText(expected)), "Status shown on the quest card");
+    };
+    constexpr auto visit = std::array{J::Temple, J::Purse, J::Dice, J::Seer, J::Gods, J::Disc};
+    for (const auto id : visit) {
+        check(id, {0, Journal::Absent}, id == J::Purse ? Status::Available : Status::Later);
+        check(id, {1, Journal::Absent}, Status::Running);
+        check(id, {0, Journal::Running}, Status::Running);
+        check(id, {2, Journal::Absent}, Status::Done);
+        check(id, {0, Journal::Success}, Status::Done);
+        check(id, {2, Journal::Failure}, Status::Unknown);
+        check(id, {std::nullopt, Journal::Absent}, Status::Unknown);
+        check(id, {0, Journal::Absent}, Status::Unknown, false);
+    }
+    values["MIS_KUNSTSAMMLER"] = 1;
+    values["MIS_SUCHENACHSKIP"] = 2;
+    for (int stone = 1; stone <= 4; ++stone) inventory["ITMI_ADDON_STONE_0" + std::to_string(stone)] = 1;
+    check(J::Temple, {0, Journal::Absent}, Status::Later);
+    inventory["ITMI_ADDON_STONE_05"] = 1;
+    check(J::Temple, {0, Journal::Absent}, Status::Available);
+    npcPresent = false;
+    check(J::Purse, {0, Journal::Absent}, Status::Unknown);
+    npcPresent = true;
+    told["DIA_PIR_8019_GARVELL_HELLO"] = 1;
+    check(J::Purse, {0, Journal::Absent}, Status::Unknown);
+    values["MIS_ZOFFPIRATENLAGER"] = 2;
+    check(J::Dice, {0, Journal::Absent}, Status::Later);
+    values["FRANCISDEAL"] = 1;
+    check(J::Dice, {0, Journal::Absent}, Status::Available);
+    inventory["ITWR_SEHERERSTERBRIEF"] = 1;
+    check(J::Seer, {0, Journal::Absent}, Status::Available);
+    values["ERSTERBRIEFSEHERGELESEN"] = 1;
+    check(J::Seer, {0, Journal::Absent}, Status::Unknown);
+    check(J::Seer, {3, Journal::Running}, Status::Missed);
+    values["MIS_DERSEHER"] = 1;
+    check(J::Gods, {0, Journal::Absent}, Status::Later);
+    check(J::Disc, {0, Journal::Absent}, Status::Later);
+    told["DIA_SEHER_SEHERGEFUNDEN"] = 1;
+    told["DIA_KDW_14091_SEHER_ARTEFAKTKLAUE"] = 1;
+    check(J::Gods, {0, Journal::Absent}, Status::Available);
+    check(J::Disc, {0, Journal::Absent}, Status::Available);
+    fixture = false;
 }
 
 int main() {
@@ -198,6 +271,8 @@ int main() {
         const auto* text = JharkendarNext(id, Status::Running, true);
         Check(text && IsRepresentable(text), "Each current-step note must be representable in Windows-1251");
     }
+
+    CheckJharkendarStatuses();
 
     catalog.entries = quests.data();
     questItems[Island].nextStep = nullptr;

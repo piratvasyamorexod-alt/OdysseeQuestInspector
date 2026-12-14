@@ -43,6 +43,31 @@ static OQIKondehra::Start JharkendarStart(OQIJharkendar::QuestId id) {
     case J::Mine:
         return JharkendarOffer("DIA_PIR_8024_KENDRICK_SUCHESCATTY", "PIR_8024_KENDRICK",
                                {{Value("MIS_ZOFFPIRATENLAGER"), 1}, {Told("DIA_PIR_8024_KENDRICK_HINWEIS"), 1}});
+    case J::Temple:
+        // Tom starts the temple quest in the same callback that closes Collector.
+        return JharkendarOffer("DIA_PIR_8017_TOM_GEFALLEN", "PIR_8017_TOM",
+                               {{Value("MIS_KUNSTSAMMLER"), 1}, {Value("MIS_SUCHENACHSKIP"), 2},
+                                {InventoryAmount("ITMI_ADDON_STONE_01") > 0, 1},
+                                {InventoryAmount("ITMI_ADDON_STONE_02") > 0, 1},
+                                {InventoryAmount("ITMI_ADDON_STONE_03") > 0, 1},
+                                {InventoryAmount("ITMI_ADDON_STONE_04") > 0, 1},
+                                {InventoryAmount("ITMI_ADDON_STONE_05") > 0, 1}});
+    case J::Purse:
+        // Garvell's once-only greeting requires ZS_TALK, reached by talking to him.
+        return JharkendarOffer("DIA_PIR_8019_GARVELL_HELLO", "PIR_8019_GARVELL", {});
+    case J::Dice:
+        return JharkendarOffer("DIA_PIR_8001_FRANCIS_LANGEWEILE", "PIR_8001_FRANCIS",
+                               {{Value("FRANCISDEAL"), 1}, {Value("MIS_ZOFFPIRATENLAGER"), 2}});
+    case J::Seer:
+        // An already-read first letter with no mission state is contradictory.
+        if (Value("ERSTERBRIEFSEHERGELESEN") != 0) return Start::Unknown;
+        return InventoryAmount("ITWR_SEHERERSTERBRIEF") > 0 ? Start::Yes : Start::Later;
+    case J::Gods:
+        return JharkendarOffer("DIA_SEHER_ERSTEFRAGEN", "KDW_14091_SEHER",
+                               {{Value("MIS_DERSEHER"), 1}, {Told("DIA_SEHER_SEHERGEFUNDEN"), 1}});
+    case J::Disc:
+        return JharkendarOffer("DIA_KDW_14091_SEHER_ARTEFAKTHIMMELSSCHEIBE", "KDW_14091_SEHER",
+                               {{Value("MIS_DERSEHER"), 1}, {Told("DIA_KDW_14091_SEHER_ARTEFAKTKLAUE"), 1}});
     case J::Claw:
         return JharkendarOffer("DIA_KDW_14091_SEHER_ARTEFAKTKLAUE", "KDW_14091_SEHER",
                                {{Value("MIS_DERSEHER"), 1}, {Told("DIA_KDW_14091_SEHER_WARUMHIER"), 1}});
