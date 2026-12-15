@@ -18,6 +18,7 @@
 #include "departure.hpp"
 #include "jharkendar.hpp"
 #include "journal_mouse_win32.hpp"
+#include "mouse_direct_input.hpp"
 #include "khorus.hpp"
 #include "kondehra.hpp"
 #include "quest_manifest.hpp"
@@ -775,7 +776,7 @@ public:
             if (mouseEvents.IsListening() || mouseEvents.Start(window)) {
                 restoreEngineMouse = zinput->GetDeviceEnabled(zINPUT_MOUSE) != 0;
                 if (restoreEngineMouse) zinput->SetDeviceEnabled(zINPUT_MOUSE, FALSE);
-                ApplyMouseAcquisition();
+                if (!G2NRMouse::ReleaseGothicMouse()) ApplyMouseAcquisition();
                 systemPointer.Enter(window, client, std::exchange(centerMouseOnOpen, false));
             }
         }

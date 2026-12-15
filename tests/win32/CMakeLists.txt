@@ -41,3 +41,7 @@ add_executable(journal-hints-test journal_hints.cpp)
 target_include_directories(journal-hints-test PRIVATE ../../src "${CMAKE_CURRENT_BINARY_DIR}")
 target_compile_features(journal-hints-test PRIVATE cxx_std_17)
 add_test(NAME journal-hint-encoding COMMAND journal-hints-test)
+
+add_executable(mouse_direct_input mouse_direct_input.cpp)
+target_compile_features(mouse_direct_input PRIVATE cxx_std_17)
+add_test(NAME mouse-direct-input COMMAND mouse_direct_input)

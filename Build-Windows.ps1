@@ -21,7 +21,7 @@ git -C $template checkout --detach $templateCommit
 Check "Failed to select pinned Union template"
 git -C $template submodule update --init --recursive
 Check "Failed to fetch Union dependencies"
-$sources = @("Plugin.ipp", "journal_mouse_win32.hpp", "journal_cursor.rc", "journal_cursor.cur", "quest_manifest.hpp", "kondehra.hpp", "tamora.hpp", "tamora_rules.hpp", "albatros.hpp", "chapter_three.hpp", "jharkendar.hpp", "jharkendar_rules.hpp", "albatros_rules.hpp", "adarmos.hpp", "adarmos_rules.hpp", "khorus.hpp", "khorus_rules.hpp", "departure.hpp", "departure_rules.hpp")
+$sources = @("Plugin.ipp", "journal_mouse_win32.hpp", "mouse_direct_input.hpp", "journal_cursor.rc", "journal_cursor.cur", "quest_manifest.hpp", "kondehra.hpp", "tamora.hpp", "tamora_rules.hpp", "albatros.hpp", "chapter_three.hpp", "jharkendar.hpp", "jharkendar_rules.hpp", "albatros_rules.hpp", "adarmos.hpp", "adarmos_rules.hpp", "khorus.hpp", "khorus_rules.hpp", "departure.hpp", "departure_rules.hpp")
 foreach ($source in $sources) {
   Copy-Item (Join-Path $root "src/$source") (Join-Path $template "src/$source") -Force
 }
